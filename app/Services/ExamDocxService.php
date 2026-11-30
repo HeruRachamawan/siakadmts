@@ -226,6 +226,7 @@ class ExamDocxService
                 $blocks[] = [
                     'kind' => 'table_rows',
                     'rows' => $pendingPipeRows,
+                    'from_plain_text' => true,
                 ];
             } else {
                 $singleText = implode(' | ', array_map(fn($c) => $c['text'], $pendingPipeRows[0]));
@@ -326,6 +327,33 @@ class ExamDocxService
 
             if (($block['kind'] ?? '') === 'table_rows') {
                 $rawRows = $block['rows'] ?? [];
+                if (!empty($block['from_plain_text'])) {
+                    $plainTableMeta = $this->classifyStructuredTable($rawRows);
+                    if ($plainTableMeta !== null) {
+                        $tblItems = $plainTableMeta['type'] === 'matching'
+                            ? $this->parseMatchingTableRows($rawRows, $plainTableMeta)
+                            : $this->parseTrueFalseTableRows($rawRows, $plainTableMeta);
+                        if (!empty($tblItems)) {
+                            $pendingStimulus = null;
+                            if ($current && !empty($current['is_unnumbered_preamble'])) {
+                                $pendingStimulus = trim((string) ($current['question_text'] ?? ''));
+                                $current = null;
+                            } else {
+                                $flushCurrent();
+                            }
+                            $inQuestionsArea = true;
+                            $currentType = $plainTableMeta['type'];
+                            $lastTarget = null;
+                            if ($pendingStimulus !== null && $pendingStimulus !== '') {
+                                $tblItems[0]['stimulus'] = $pendingStimulus;
+                            }
+                            foreach ($tblItems as $tblItem) {
+                                $questions[] = $this->finalizeQuestionItem($tblItem);
+                            }
+                            continue;
+                        }
+                    }
+                }
                 if ($this->looksLikeArabicVocabularyTable($rawRows) || (in_array($currentType, ['short_answer', 'essay'], true) && (!$current || !empty($current['is_unnumbered_preamble'])))) {
                     $flushCurrent();
                     $inQuestionsArea = true;
@@ -1628,10 +1656,10 @@ class ExamDocxService
         $normHeader = array_map(fn($c) => strtolower(trim(preg_replace('/\s+/', ' ', $c['text']))), $header);
         $joinedHeader = implode(' | ', $normHeader);
 
-        // 1. Matching Table (e.g. "KOLOM A | JAWABAN | KOLOM B" or "No | Pernyataan | Jawaban | Pilihan Pasangan")
+        // 1. Matching Table (e.g. "KOLOM A | JAWABAN | KOLOM B" or "NO. | PERNYATAAN | KUNCI JAWABAN | PILIHAN")
         $hasMatchingHeader = str_contains($joinedHeader, 'kolom b')
             || str_contains($joinedHeader, 'pasangan')
-            || str_contains($joinedHeader, 'pilihan jawaban')
+            || (str_contains($joinedHeader, 'pilihan') && !str_contains($joinedHeader, 'benar') && !str_contains($joinedHeader, 'salah'))
             || (str_contains($joinedHeader, 'kolom a') && count($header) >= 2);
 
         if ($hasMatchingHeader) {
@@ -1642,7 +1670,7 @@ class ExamDocxService
             foreach ($normHeader as $i => $h) {
                 if ($h === 'no' || $h === 'no.' || $h === 'nomor') $noIdx = $i;
                 elseif (str_contains($h, 'kolom a') || str_contains($h, 'pernyataan') || str_contains($h, 'istilah') || str_contains($h, 'soal')) $leftIdx = $i;
-                elseif ($h === 'jawaban' || $h === 'kunci' || $h === 'jwb') $ansIdx = $i;
+                elseif ($h === 'jawaban' || $h === 'kunci' || $h === 'jwb' || str_contains($h, 'kunci')) $ansIdx = $i;
                 elseif (str_contains($h, 'kolom b') || str_contains($h, 'pasangan') || str_contains($h, 'pilihan')) $rightIdx = $i;
             }
             if ($leftIdx !== null && $rightIdx !== null) {
@@ -1689,7 +1717,7 @@ class ExamDocxService
             foreach ($rawRows as $r) {
                 if (count($r) !== $colCount) continue;
                 $lastText = trim($r[$colCount - 1]['text']);
-                $hasNumLeft = preg_match('/^\d{1,3}\./', trim($r[0]['text'])) || preg_match('/^\d{1,3}\./', trim($r[1]['text']));
+                $hasNumLeft = preg_match('/^\d{1,3}(?:\.|$)/', trim($r[0]['text'])) || preg_match('/^\d{1,3}(?:\.|$)/', trim($r[1]['text']));
                 if ($hasNumLeft && preg_match('/^[A-Za-z][\.\)]\s+/', $lastText)) {
                     $matchVotes++;
                 }
@@ -1805,7 +1833,7 @@ class ExamDocxService
                 $sVal = trim($row[$meta['s_idx']]['text'] ?? '');
                 if ($sVal !== '' && $bVal === '') {
                     $ans = 'S';
-                } elseif (preg_match('/✓|✔|v|x|s/iu', $sVal) && !preg_match('/✓|✔|v|x|b/iu', $bVal)) {
+                } elseif (preg_match('/✓|✔|√|v|x|s/iu', $sVal) && !preg_match('/✓|✔|√|v|x|b/iu', $bVal)) {
                     $ans = 'S';
                 }
             } elseif ($meta['ans_idx'] !== null) {
