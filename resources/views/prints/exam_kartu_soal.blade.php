@@ -711,7 +711,7 @@
                         <div>{!! (strip_tags($q->question_text) !== $q->question_text) ? strip_tags($q->question_text, '<b><strong><i><em><u><s><strike><sub><sup><span><p><div><br><table><thead><tbody><tr><th><td><ul><ol><li>') : nl2br(e($q->question_text ?? 'Soal belum diisi.')) !!}</div>
 
                         @if ($q->question_image)
-                            <img src="{{ asset('storage/' . str_replace('exam-questions/', '', $q->question_image)) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
+                            <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
                         @endif
 
                         @php

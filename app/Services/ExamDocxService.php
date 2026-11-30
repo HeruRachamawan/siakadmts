@@ -216,15 +216,62 @@ class ExamDocxService
         $normalized = str_replace(["\r\n", "\r"], "\n", $rawText);
         $lines = explode("\n", $normalized);
         $blocks = [];
+        $pendingPipeRows = [];
+
+        $flushPipeTable = function () use (&$pendingPipeRows, &$blocks) {
+            if (empty($pendingPipeRows)) {
+                return;
+            }
+            if (count($pendingPipeRows) >= 2) {
+                $blocks[] = [
+                    'kind' => 'table_rows',
+                    'rows' => $pendingPipeRows,
+                ];
+            } else {
+                $singleText = implode(' | ', array_map(fn($c) => $c['text'], $pendingPipeRows[0]));
+                $blocks[] = [
+                    'kind' => 'paragraph',
+                    'text' => $singleText,
+                    'html' => e($singleText),
+                    'image' => null,
+                ];
+            }
+            $pendingPipeRows = [];
+        };
 
         foreach ($lines as $line) {
-            $clean = trim(str_replace("\u{00A0}", ' ', $line));
+            $clean = trim(preg_replace('/[\x{00A0}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', ' ', $line));
+            if (preg_match('/^\|(.+)\|$/u', $clean, $pm)) {
+                // Skip Markdown divider rows like |---|---|
+                if (preg_match('/^[\|\s:\-]+$/u', $clean)) {
+                    continue;
+                }
+                $rawCells = explode('|', trim($clean, '|'));
+                $rowCells = [];
+                foreach ($rawCells as $cellStr) {
+                    $cText = trim($cellStr);
+                    $rowCells[] = [
+                        'text' => $cText,
+                        'html' => $cText !== '' ? '<p>' . e($cText) . '</p>' : '',
+                        'image' => null,
+                    ];
+                }
+                if (!empty($rowCells)) {
+                    $pendingPipeRows[] = $rowCells;
+                }
+                continue;
+            }
+
+            $flushPipeTable();
             $blocks[] = [
+                'kind' => 'paragraph',
                 'text' => $clean,
                 'html' => $clean !== '' ? e($clean) : '',
                 'image' => null,
             ];
         }
+
+        $flushPipeTable();
 
         return $this->parseParagraphBlocks($blocks);
     }
@@ -279,7 +326,7 @@ class ExamDocxService
 
             if (($block['kind'] ?? '') === 'table_rows') {
                 $rawRows = $block['rows'] ?? [];
-                if (in_array($currentType, ['short_answer', 'essay'], true) || $this->looksLikeArabicVocabularyTable($rawRows)) {
+                if ($this->looksLikeArabicVocabularyTable($rawRows) || (in_array($currentType, ['short_answer', 'essay'], true) && (!$current || !empty($current['is_unnumbered_preamble'])))) {
                     $flushCurrent();
                     $inQuestionsArea = true;
                     $targetTblType = in_array($currentType, ['short_answer', 'essay'], true) ? $currentType : 'short_answer';
@@ -291,6 +338,27 @@ class ExamDocxService
                         $questions[] = $this->finalizeQuestionItem($rq);
                     }
                     continue;
+                }
+
+                // Preserve multi-row or multi-column stimulus data tables (e.g. No. 14 / No. 25 data tables) as HTML <table>
+                if (count($rawRows) >= 2 || count($rawRows[0] ?? []) >= 2) {
+                    $tableHtml = $this->renderTableRowsToHtml($rawRows);
+                    if ($tableHtml !== '') {
+                        if ($current && $lastTarget === 'question') {
+                            $current['question_text'] = ($current['question_text'] ?? '') . $tableHtml;
+                        } else {
+                            if ($current) {
+                                $flushCurrent();
+                            }
+                            $inQuestionsArea = true;
+                            $nextNum = count($questions) + 1;
+                            $current = $this->initEmptyQuestion($nextNum, $currentType, '', $tableHtml, null);
+                            $current['question_text'] = $tableHtml;
+                            $current['is_unnumbered_preamble'] = true;
+                            $lastTarget = 'question';
+                        }
+                        continue;
+                    }
                 }
 
                 // Otherwise splice flattened cell paragraphs back into the active block stream
@@ -398,15 +466,15 @@ class ExamDocxService
                 $qRestHtml = $this->stripNumberPrefixFromHtml($html, $qRestPlain);
 
                 $current = $this->initEmptyQuestion($qNum, $currentType, $qRestPlain, $qRestHtml, $image ?: $preambleImg);
-                if ($preambleHtml !== '') {
-                    $current['question_text'] = $preambleHtml . ($current['question_text'] ?? '');
-                }
                 $lastTarget = 'question';
 
                 // Check if options A/B/C/D (or Arabic أ/ب/ج/د) happened to be on the exact same line after question text
-                if (in_array($currentType, ['pg', 'pg_complex'], true) && preg_match('/\s+(?:A|أ|ا|إ|آ)[\.\)]\s+/u', $qRestPlain)) {
-                    $this->splitInlineOptionsIntoQuestion($current, $qRestPlain);
+                if (in_array($currentType, ['pg', 'pg_complex'], true) && $this->hasInlineOptionsSequence($qRestPlain)) {
+                    $this->splitInlineOptionsIntoQuestion($current, $qRestPlain, false);
                     $lastTarget = 'option:D';
+                }
+                if ($preambleHtml !== '') {
+                    $current['question_text'] = $preambleHtml . ($current['question_text'] ?? '');
                 }
                 continue;
             }
@@ -459,7 +527,13 @@ class ExamDocxService
                 if ($this->isSectionSubInstructionLine($line) && trim(strip_tags($current['question_text'])) === '') {
                     continue;
                 }
-                $current['question_text'] = $this->appendHtmlParagraph($current['question_text'], $html ?: e($line));
+                // Check if this continuation line contains post-table stem + inline A. B. C. D. options (e.g. "adalah ....A. ...B. ...")
+                if (in_array($current['question_type'], ['pg', 'pg_complex'], true) && $this->hasInlineOptionsSequence($line)) {
+                    $this->splitInlineOptionsIntoQuestion($current, $line, true);
+                    $lastTarget = 'option:D';
+                } else {
+                    $current['question_text'] = $this->appendHtmlParagraph($current['question_text'], $html ?: e($line));
+                }
                 if ($image && empty($current['question_image'])) {
                     $current['question_image'] = $image;
                 }
@@ -1361,6 +1435,65 @@ class ExamDocxService
         return $flat;
     }
 
+    private function renderTableRowsToHtml(array $rawRows): string
+    {
+        $cleanRows = [];
+        foreach ($rawRows as $row) {
+            $nonEmpty = false;
+            foreach ($row as $cell) {
+                if (trim((string) ($cell['text'] ?? '')) !== '') {
+                    $nonEmpty = true;
+                    break;
+                }
+            }
+            if ($nonEmpty) {
+                $cleanRows[] = $row;
+            }
+        }
+        if (empty($cleanRows)) {
+            return '';
+        }
+
+        $renderCell = function (array $cell, string $tag): string {
+            $rawHtml = trim((string) ($cell['html'] ?? ''));
+            $rawText = trim((string) ($cell['text'] ?? ''));
+            if ($rawHtml !== '') {
+                // Keep inner inline formatting inside table cells cleanly without wrapping <p> padding bloat
+                $inner = preg_replace('/^<p>(.*)<\/p>$/is', '$1', $rawHtml);
+                $inner = str_replace(['</p><p>', '<p>', '</p>'], ['<br>', '', ''], (string) $inner);
+            } else {
+                $inner = nl2br(e($rawText));
+            }
+            return "<{$tag}>" . ($inner !== '' ? $inner : '&nbsp;') . "</{$tag}>";
+        };
+
+        $html = '<table>';
+        if (count($cleanRows) >= 2) {
+            $html .= '<thead><tr>';
+            foreach ($cleanRows[0] as $c) {
+                $html .= $renderCell($c, 'th');
+            }
+            $html .= '</tr></thead><tbody>';
+            for ($i = 1; $i < count($cleanRows); $i++) {
+                $html .= '<tr>';
+                foreach ($cleanRows[$i] as $c) {
+                    $html .= $renderCell($c, 'td');
+                }
+                $html .= '</tr>';
+            }
+            $html .= '</tbody>';
+        } else {
+            $html .= '<tbody><tr>';
+            foreach ($cleanRows[0] as $c) {
+                $html .= $renderCell($c, 'td');
+            }
+            $html .= '</tr></tbody>';
+        }
+        $html .= '</table>';
+
+        return $html;
+    }
+
     private function looksLikeArabicVocabularyTable(array $rawRows): bool
     {
         if (count($rawRows) < 2) {
@@ -2064,14 +2197,25 @@ class ExamDocxService
         return $result;
     }
 
-    private function splitInlineOptionsIntoQuestion(array &$current, string $restPlain): void
+    private function hasInlineOptionsSequence(string $text): bool
     {
-        $parts = preg_split('/(?=(?:\b[A-E]|(?:أ|ا|إ|آ|ب|ج|د|هـ|ه))[\.\)]\s+)/u', $restPlain);
+        return (bool) preg_match('/(?:^|\s|[.…?!:])(?:A|أ|ا|إ|آ)[\.\)]\s+.+?(?:\s|[.…?!:])(?:B|ب)[\.\)]\s+/us', $text);
+    }
+
+    private function splitInlineOptionsIntoQuestion(array &$current, string $restPlain, bool $appendPrompt = false): void
+    {
+        $parts = preg_split('/(?=(?:(?<=^)|(?<=\s)|(?<=[.…?!:]))(?:[A-E]|أ|ا|إ|آ|ب|ج|د|هـ|ه)[\.\)]\s+)/u', $restPlain);
         if (count($parts) <= 1) {
             return;
         }
-        $prompt = trim(array_shift($parts));
-        $current['question_text'] = '<p>' . e($prompt) . '</p>';
+        $prompt = trim((string) array_shift($parts));
+        if ($prompt !== '') {
+            if ($appendPrompt) {
+                $current['question_text'] = $this->appendHtmlParagraph($current['question_text'] ?? '', e($prompt));
+            } else {
+                $current['question_text'] = '<p>' . e($prompt) . '</p>';
+            }
+        }
         foreach ($parts as $part) {
             if (preg_match('/^([A-E]|أ|ا|إ|آ|ب|ج|د|هـ|ه)[\.\)]\s*(.*)$/u', trim($part), $m)) {
                 $letter = $this->normalizeOptionMarker($m[1]);

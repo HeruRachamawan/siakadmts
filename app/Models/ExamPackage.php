@@ -71,6 +71,29 @@ class ExamPackage extends Model
         return $ordered;
     }
 
+    /**
+     * Resolve stored question image path to a valid public URL regardless of folder prefix.
+     */
+    public static function resolveQuestionImageUrl(?string $path): string
+    {
+        if (!$path) {
+            return '';
+        }
+        $clean = ltrim(preg_replace('#^/?storage/#', '', trim($path)), '/');
+        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($clean)) {
+            return asset('storage/' . $clean);
+        }
+        $underDir = 'exam-questions/' . basename($clean);
+        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($underDir)) {
+            return asset('storage/' . $underDir);
+        }
+        $bare = basename($clean);
+        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($bare)) {
+            return asset('storage/' . $bare);
+        }
+        return asset('storage/' . $clean);
+    }
+
     public function sourcePackage()
     {
         return $this->belongsTo(ExamPackage::class, 'source_package_id');

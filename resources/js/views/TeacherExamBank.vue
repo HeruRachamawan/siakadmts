@@ -1264,7 +1264,10 @@
                     </button>
                   </div>
                 </div>
-                <div class="text-slate-800 leading-relaxed" v-html="blk.q.question_text || '<i>(Soal gambar / teks kosong)</i>'"></div>
+                <div class="text-slate-800 leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_table]:text-[11px] [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1" v-html="blk.q.question_text || '<i>(Soal gambar / teks kosong)</i>'"></div>
+                <div v-if="blk.q.question_image" class="pt-1">
+                  <img :src="getStorageUrl(blk.q.question_image)" class="max-h-40 rounded-lg border border-slate-200 object-contain bg-slate-50 p-1" alt="Gambar soal" />
+                </div>
                 <div v-if="blk.q.options && ['pg', 'pg_complex'].includes(blk.q.question_type)" class="space-y-1.5 pt-1">
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
                     <button
