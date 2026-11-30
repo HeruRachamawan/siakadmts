@@ -338,6 +338,23 @@
             vertical-align: middle;
             background: #fff;
         }
+        .short-answer-line {
+            margin-left: 22px;
+            margin-top: 4px;
+            font-size: 9.5pt;
+            display: flex;
+            align-items: baseline;
+            gap: 6px;
+        }
+        .short-answer-dots {
+            flex: 1;
+            border-bottom: 1px dotted #000;
+            height: 0.9em;
+            min-width: 40px;
+        }
+        .answer-key-box {
+            margin-left: 22px;
+        }
         .opt-text {
             flex-grow: 1;
         }
@@ -1376,11 +1393,12 @@
                         <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
                     @endif
 
-                    <div style="margin-top: 4px; font-size: 9.5pt;">
-                        <strong>Jawaban:</strong> ............................................................................................
+                    <div class="short-answer-line">
+                        <strong>Jawaban:</strong>
+                        <span class="short-answer-dots"></span>
                     </div>
                     @if ($showKeys && !empty($q->correct_answer))
-                        <div style="font-size: 8.5pt; color: #059669; font-weight: bold; margin-top: 2px;">
+                        <div class="answer-key-box" style="font-size: 8.5pt; color: #059669; font-weight: bold; margin-top: 2px;">
                             Kunci: {{ $q->correct_answer }}
                         </div>
                     @endif
@@ -1403,7 +1421,7 @@
                     @endif
 
                     @if ($showKeys && !empty($q->correct_answer))
-                        <div style="margin-top: 4px; padding: 4px 8px; background: #f0fdf4; border: 1px solid #bbf7d0; font-size: 9pt;">
+                        <div class="answer-key-box" style="margin-top: 4px; padding: 4px 8px; background: #f0fdf4; border: 1px solid #bbf7d0; font-size: 9pt;">
                             <strong>Kunci / Pedoman Penskoran:</strong> {!! nl2br(e($q->correct_answer)) !!}
                         </div>
                     @endif
@@ -1655,6 +1673,23 @@
                     qi.style.marginBottom = '6pt';
                     qi.style.textAlign = 'justify';
                     qi.style.fontFamily = "'Times New Roman', Times, serif";
+                });
+
+                // Perapian baris jawaban isian singkat & kotak kunci pada ekspor Word
+                cloneContainer.querySelectorAll('.short-answer-line').forEach(el => {
+                    el.style.marginLeft = '16pt';
+                    el.style.marginTop = '3pt';
+                    el.style.fontSize = '9.5pt';
+                    const dots = el.querySelector('.short-answer-dots');
+                    if (dots) {
+                        dots.textContent = is2Col
+                            ? ' ........................................'
+                            : ' ......................................................................................';
+                        dots.style.borderBottom = 'none';
+                    }
+                });
+                cloneContainer.querySelectorAll('.answer-key-box').forEach(el => {
+                    el.style.marginLeft = '16pt';
                 });
 
                 let wordHtml = `
