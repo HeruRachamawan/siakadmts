@@ -1656,10 +1656,12 @@ class ExamDocxService
         $normHeader = array_map(fn($c) => strtolower(trim(preg_replace('/\s+/', ' ', $c['text']))), $header);
         $joinedHeader = implode(' | ', $normHeader);
 
-        // 1. Matching Table (e.g. "KOLOM A | JAWABAN | KOLOM B" or "NO. | PERNYATAAN | KUNCI JAWABAN | PILIHAN")
+        // 1. Matching Table (e.g. "KOLOM A | JAWABAN | KOLOM B", "NO. | PERNYATAAN | KUNCI JAWABAN | PILIHAN", or "... | ISTILAH")
+        $hasTrueFalseWords = str_contains($joinedHeader, 'benar') || str_contains($joinedHeader, 'salah');
         $hasMatchingHeader = str_contains($joinedHeader, 'kolom b')
             || str_contains($joinedHeader, 'pasangan')
-            || (str_contains($joinedHeader, 'pilihan') && !str_contains($joinedHeader, 'benar') && !str_contains($joinedHeader, 'salah'))
+            || (str_contains($joinedHeader, 'pilihan') && !$hasTrueFalseWords)
+            || (str_contains($joinedHeader, 'istilah') && !$hasTrueFalseWords && count($header) >= 3)
             || (str_contains($joinedHeader, 'kolom a') && count($header) >= 2);
 
         if ($hasMatchingHeader) {
@@ -1667,11 +1669,20 @@ class ExamDocxService
             $leftIdx = null;
             $ansIdx = null;
             $rightIdx = null;
+            $istilahIdx = null;
             foreach ($normHeader as $i => $h) {
                 if ($h === 'no' || $h === 'no.' || $h === 'nomor') $noIdx = $i;
-                elseif (str_contains($h, 'kolom a') || str_contains($h, 'pernyataan') || str_contains($h, 'istilah') || str_contains($h, 'soal')) $leftIdx = $i;
+                elseif (str_contains($h, 'kolom a') || str_contains($h, 'pernyataan') || str_contains($h, 'soal')) $leftIdx = $i;
                 elseif ($h === 'jawaban' || $h === 'kunci' || $h === 'jwb' || str_contains($h, 'kunci')) $ansIdx = $i;
-                elseif (str_contains($h, 'kolom b') || str_contains($h, 'pasangan') || str_contains($h, 'pilihan')) $rightIdx = $i;
+                elseif (str_contains($h, 'kolom b') || str_contains($h, 'pasangan') || str_contains($h, 'pilihan') || str_contains($h, 'opsi')) $rightIdx = $i;
+                elseif (str_contains($h, 'istilah')) $istilahIdx = $i;
+            }
+            if ($istilahIdx !== null) {
+                if ($leftIdx !== null && $rightIdx === null) {
+                    $rightIdx = $istilahIdx;
+                } elseif ($leftIdx === null) {
+                    $leftIdx = $istilahIdx;
+                }
             }
             if ($leftIdx !== null && $rightIdx !== null) {
                 return [
@@ -1710,7 +1721,7 @@ class ExamDocxService
             ];
         }
 
-        // 3. Headerless 3 or 4-col Matching table detection via row pattern (Left numbered + Right "A. ...")
+        // 3. Headerless (or custom-header) 3 or 4-col Matching table detection via row pattern (Left numbered + Right "A. ...")
         $colCount = count($header);
         if ($colCount >= 3 && $colCount <= 4) {
             $matchVotes = 0;
@@ -1723,9 +1734,14 @@ class ExamDocxService
                 }
             }
             if ($matchVotes >= 2) {
+                $row0First = trim($header[0]['text'] ?? '');
+                $row0Last = trim($header[$colCount - 1]['text'] ?? '');
+                $row0LooksLikeData = preg_match('/^\d{1,3}(?:\.|$)/', $row0First) || preg_match('/^[A-Za-z][\.\)]\s+/', $row0Last);
+                $row0HasHeaderLabel = !$row0LooksLikeData && preg_match('/\b(no|nomor|pernyataan|soal|kunci|jawaban|pilihan|pasangan|istilah|kolom|opsi)\b/i', $joinedHeader);
+
                 return [
                     'type' => 'matching',
-                    'has_header' => false,
+                    'has_header' => (bool) $row0HasHeaderLabel,
                     'no_idx' => $colCount === 4 ? 0 : null,
                     'left_idx' => $colCount === 4 ? 1 : 0,
                     'ans_idx' => $colCount === 4 ? 2 : 1,
