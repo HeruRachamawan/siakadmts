@@ -105,13 +105,59 @@ class Teacher extends Model
     }
 
     /**
+     * Determine whether the request should bypass teacher-level subject/package filtering.
+     * Respects X-Active-Role=teacher for dual-role accounts switched into Guru mode (only narrows scope).
+     */
+    public static function isPrivilegedRequest(\Illuminate\Http\Request $request): bool
+    {
+        if ($request->header('X-Active-Role') === 'teacher') {
+            return false;
+        }
+
+        return in_array($request->user()?->role, ['admin', 'operator', 'kurikulum', 'kepala_sekolah']);
+    }
+
+    /**
      * Collect distinct subject IDs taught by this teacher from pivot assignments and teaching schedules.
      */
     public function assignedSubjectIds(): \Illuminate\Support\Collection
     {
-        $pivotIds = $this->subjects()->pluck('subjects.id');
-        $classSubjectIds = $this->subjectClasses()->pluck('subject_id');
-        $scheduleIds = Schedule::where('teacher_id', $this->id)
+        $teacherIds = collect([$this->id]);
+        $directIds = self::subjectIdsForTeacherIds($teacherIds);
+        if ($directIds->isNotEmpty()) {
+            return $directIds;
+        }
+
+        // Handle duplicate teacher profiles sharing the same NIP or full name
+        $siblingIds = self::query()
+            ->where('id', '!=', $this->id)
+            ->where(function ($q) {
+                if (!empty($this->nip)) {
+                    $q->orWhere('nip', $this->nip);
+                }
+                if (!empty($this->full_name)) {
+                    $q->orWhere('full_name', $this->full_name);
+                }
+            })
+            ->pluck('id');
+
+        if ($siblingIds->isEmpty()) {
+            return collect();
+        }
+
+        return self::subjectIdsForTeacherIds($siblingIds);
+    }
+
+    private static function subjectIdsForTeacherIds(\Illuminate\Support\Collection $teacherIds): \Illuminate\Support\Collection
+    {
+        $pivotIds = \Illuminate\Support\Facades\DB::table('subject_teacher')
+            ->whereIn('teacher_id', $teacherIds)
+            ->pluck('subject_id');
+
+        $classSubjectIds = TeacherSubjectClass::whereIn('teacher_id', $teacherIds)
+            ->pluck('subject_id');
+
+        $scheduleIds = Schedule::whereIn('teacher_id', $teacherIds)
             ->where('is_activity', false)
             ->whereNotNull('subject_id')
             ->distinct()

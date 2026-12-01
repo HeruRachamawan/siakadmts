@@ -32,8 +32,7 @@ class ExamBankController extends Controller
     public function index(Request $request)
     {
         $teacher = $this->getTeacher($request);
-        $user = $request->user();
-        $isPrivileged = in_array($user->role, ['admin', 'operator', 'kurikulum', 'kepala_sekolah']);
+        $isPrivileged = Teacher::isPrivilegedRequest($request);
 
         $with = ['classRoom', 'subject', 'academicYear', 'teacher.user'];
         if (ExamPackage::hasSplitColumns()) {
@@ -134,8 +133,7 @@ class ExamBankController extends Controller
     public function options(Request $request)
     {
         $teacher = $this->getTeacher($request);
-        $user = $request->user();
-        $isPrivileged = in_array($user->role, ['admin', 'operator', 'kurikulum', 'kepala_sekolah']);
+        $isPrivileged = Teacher::isPrivilegedRequest($request);
 
         $classes = ClassRoom::orderBy('grade_level')->orderBy('name')->get(['id', 'name', 'grade_level']);
 

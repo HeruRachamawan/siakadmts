@@ -18,6 +18,12 @@ axios.interceptors.request.use((config) => {
     config.headers['X-Academic-Year-Id'] = selectedYearId;
   }
 
+  // Forward active dual-role mode so teacher views stay scoped when staff switches to teacher role
+  const activeRole = localStorage.getItem('activeRole');
+  if (activeRole) {
+    config.headers['X-Active-Role'] = activeRole;
+  }
+
   // Trigger loading animation for mutating requests (POST, PUT, PATCH, DELETE)
   const method = (config.method || '').toUpperCase();
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !config.hideLoading) {

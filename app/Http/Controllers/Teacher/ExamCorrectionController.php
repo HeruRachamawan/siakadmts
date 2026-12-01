@@ -61,7 +61,7 @@ class ExamCorrectionController extends Controller
             ?? AcademicYear::orderBy('id', 'desc')->first();
         $activeYearId = $activeYear?->id;
 
-        $isPrivileged = in_array($request->user()?->role, ['admin', 'operator', 'kurikulum', 'kepala_sekolah']);
+        $isPrivileged = Teacher::isPrivilegedRequest($request);
 
         // Get subjects: teacher's assigned subjects for regular teachers, or all subjects for staff/unassigned
         $subjects = Teacher::subjectsForOptions($teacher, $isPrivileged);
