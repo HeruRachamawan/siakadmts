@@ -757,6 +757,9 @@
               <div class="flex items-center gap-2">
                 <input
                   type="number"
+                  step="0.01"
+                  min="0"
+                  max="100"
                   v-model.number="createForm.pg_weight"
                   placeholder="Objektif"
                   class="form-input text-center"
@@ -766,6 +769,9 @@
                 <span class="text-xs text-slate-400">:</span>
                 <input
                   type="number"
+                  step="0.01"
+                  min="0"
+                  max="100"
                   v-model.number="createForm.essay_weight"
                   placeholder="Uraian"
                   class="form-input text-center"
@@ -1004,7 +1010,7 @@
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">KKM / KKTP</label>
-              <input type="number" v-model.number="editForm.kkm" min="0" max="100" class="form-input" />
+              <input type="number" step="0.01" v-model.number="editForm.kkm" min="0" max="100" class="form-input" />
             </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
@@ -1018,9 +1024,9 @@
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Bobot Objektif : Uraian (%)</label>
               <div class="flex items-center gap-2">
-                <input type="number" v-model.number="editForm.pg_weight" placeholder="Objektif" class="form-input text-center" />
+                <input type="number" step="0.01" min="0" max="100" v-model.number="editForm.pg_weight" placeholder="Objektif" class="form-input text-center" />
                 <span class="text-xs text-slate-400">:</span>
-                <input type="number" v-model.number="editForm.essay_weight" placeholder="Uraian" class="form-input text-center" />
+                <input type="number" step="0.01" min="0" max="100" v-model.number="editForm.essay_weight" placeholder="Uraian" class="form-input text-center" />
               </div>
               <span class="text-[10px] text-slate-400">Total proporsi persentase harus 100%</span>
             </div>
