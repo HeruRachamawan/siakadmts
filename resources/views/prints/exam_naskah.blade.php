@@ -814,22 +814,28 @@
 
     <table class="meta-table" style="font-size: 9.5pt; margin-bottom: 8px;">
         <tr>
-            <td width="18%"><strong>MATA PELAJARAN</strong></td>
-            <td width="35%">: {{ strtoupper($package->subject->name ?? 'INFORMATIKA') }}</td>
-            <td width="18%"><strong>HARI/TANGGAL</strong></td>
-            <td width="29%">: ________________</td>
+            <td style="width: 17%; white-space: nowrap; padding-right: 4px;"><strong>MATA PELAJARAN</strong></td>
+            <td style="width: 1.5%; text-align: center; padding-left: 0; padding-right: 2px;">:</td>
+            <td style="width: 46.5%; padding-right: 8px;">{{ strtoupper($package->subject->name ?? 'INFORMATIKA') }}</td>
+            <td style="width: 15.5%; white-space: nowrap; padding-right: 4px;"><strong>HARI/TANGGAL</strong></td>
+            <td style="width: 1.5%; text-align: center; padding-left: 0; padding-right: 2px;">:</td>
+            <td style="width: 18%;">________________</td>
         </tr>
         <tr>
-            <td><strong>NAMA</strong></td>
-            <td>: ______________________</td>
-            <td><strong>WAKTU</strong></td>
-            <td>: 90  Menit</td>
+            <td style="white-space: nowrap;"><strong>NAMA</strong></td>
+            <td style="text-align: center; padding-left: 0; padding-right: 0;">:</td>
+            <td>______________________</td>
+            <td style="white-space: nowrap;"><strong>WAKTU</strong></td>
+            <td style="text-align: center; padding-left: 0; padding-right: 0;">:</td>
+            <td>90 Menit</td>
         </tr>
         <tr>
-            <td><strong>KELAS/FASE</strong></td>
-            <td>: {{ $classDisplay }}</td>
-            <td><strong>PUKUL</strong></td>
-            <td>: ____ – ____</td>
+            <td style="white-space: nowrap;"><strong>KELAS/FASE</strong></td>
+            <td style="text-align: center; padding-left: 0; padding-right: 0;">:</td>
+            <td>{{ $classDisplay }}</td>
+            <td style="white-space: nowrap;"><strong>PUKUL</strong></td>
+            <td style="text-align: center; padding-left: 0; padding-right: 0;">:</td>
+            <td>____ – ____</td>
         </tr>
     </table>
 
@@ -1897,20 +1903,25 @@ xmlns="http://www.w3.org/TR/REC-html40">
     <!-- IDENTITAS SISWA -->
     <table style="width: 100%; border-collapse: collapse; font-size: 9pt; font-family: 'Times New Roman', serif; margin-bottom: 6pt; border: none;">
       <tr>
-        <td style="width: 18%; border: none; padding: 1.5pt 0;"><strong>MATA PELAJARAN</strong></td>
-        <td style="width: 35%; border: none; padding: 1.5pt 0;">: ${subjectName.toUpperCase()}</td>
-        <td style="width: 18%; border: none; padding: 1.5pt 0;"><strong>HARI/TANGGAL</strong></td>
-        <td style="width: 29%; border: none; padding: 1.5pt 0;">: ________________</td>
+        <td style="width: 17%; border: none; padding: 1.5pt 4pt 1.5pt 0; white-space: nowrap; vertical-align: top;"><strong>MATA PELAJARAN</strong></td>
+        <td style="width: 1.5%; border: none; padding: 1.5pt 2pt 1.5pt 0; text-align: center; vertical-align: top;">:</td>
+        <td style="width: 46.5%; border: none; padding: 1.5pt 8pt 1.5pt 0; vertical-align: top;">${subjectName.toUpperCase()}</td>
+        <td style="width: 15.5%; border: none; padding: 1.5pt 4pt 1.5pt 0; white-space: nowrap; vertical-align: top;"><strong>HARI/TANGGAL</strong></td>
+        <td style="width: 1.5%; border: none; padding: 1.5pt 2pt 1.5pt 0; text-align: center; vertical-align: top;">:</td>
+        <td style="width: 18%; border: none; padding: 1.5pt 0; vertical-align: top;">________________</td>
       </tr>
       <tr>
-        <td style="border: none; padding: 1.5pt 0;"><strong>NAMA</strong></td>
-        <td style="border: none; padding: 1.5pt 0;">: ______________________</td>
-        <td style="border: none; padding: 1.5pt 0;"><strong>WAKTU</strong></td>
-        <td style="border: none; padding: 1.5pt 0;">: 90  Menit</td>
+        <td style="border: none; padding: 1.5pt 0; white-space: nowrap; vertical-align: top;"><strong>NAMA</strong></td>
+        <td style="border: none; padding: 1.5pt 0; text-align: center; vertical-align: top;">:</td>
+        <td style="border: none; padding: 1.5pt 4pt 1.5pt 0; vertical-align: top;">______________________</td>
+        <td style="border: none; padding: 1.5pt 0; white-space: nowrap; vertical-align: top;"><strong>WAKTU</strong></td>
+        <td style="border: none; padding: 1.5pt 0; text-align: center; vertical-align: top;">:</td>
+        <td style="border: none; padding: 1.5pt 0; vertical-align: top;">90 Menit</td>
       </tr>
       <tr>
-        <td style="border: none; padding: 1.5pt 0;"><strong>KELAS</strong></td>
-        <td colspan="3" style="border: none; padding: 1.5pt 0;">: ${classDisplay}</td>
+        <td style="border: none; padding: 1.5pt 0; white-space: nowrap; vertical-align: top;"><strong>KELAS</strong></td>
+        <td style="border: none; padding: 1.5pt 0; text-align: center; vertical-align: top;">:</td>
+        <td colspan="4" style="border: none; padding: 1.5pt 0; vertical-align: top;">${classDisplay}</td>
       </tr>
     </table>
 
