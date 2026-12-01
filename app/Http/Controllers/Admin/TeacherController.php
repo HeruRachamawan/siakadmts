@@ -162,7 +162,7 @@ class TeacherController extends BaseController
                 $subId = $item['subject_id'] ?? null;
                 $classIds = (array) ($item['class_ids'] ?? []);
 
-                if ($subId && !empty($classIds)) {
+                if ($subId) {
                     $subjectIds[] = $subId;
                     foreach ($classIds as $clsId) {
                         $allClassIds[] = $clsId;

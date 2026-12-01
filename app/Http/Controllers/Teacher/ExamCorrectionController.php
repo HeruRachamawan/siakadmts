@@ -20,11 +20,7 @@ class ExamCorrectionController extends Controller
 {
     private function getTeacher(Request $request): ?Teacher
     {
-        $user = $request->user();
-        if ($user && $user->teacher) {
-            return $user->teacher;
-        }
-        return null;
+        return Teacher::resolveForUser($request->user());
     }
 
     /**
@@ -65,12 +61,10 @@ class ExamCorrectionController extends Controller
             ?? AcademicYear::orderBy('id', 'desc')->first();
         $activeYearId = $activeYear?->id;
 
-        // Get subjects: teacher subjects or all subjects
-        if ($teacher && $teacher->subjects()->exists()) {
-            $subjects = $teacher->subjects()->orderBy('name')->get();
-        } else {
-            $subjects = \App\Models\Subject::orderBy('name')->get();
-        }
+        $isPrivileged = in_array($request->user()?->role, ['admin', 'operator', 'kurikulum', 'kepala_sekolah']);
+
+        // Get subjects: teacher's assigned subjects for regular teachers, or all subjects for staff/unassigned
+        $subjects = Teacher::subjectsForOptions($teacher, $isPrivileged);
 
         $subjects->load(['gradeKkms' => function ($q) use ($activeYearId) {
             $q->orderByRaw('CASE WHEN academic_year_id = ? THEN 1 WHEN academic_year_id IS NULL THEN 2 ELSE 3 END', [$activeYearId ?? 0]);

@@ -73,4 +73,74 @@ class Teacher extends Model
     {
         return $this->hasMany(Extracurricular::class, 'teacher_id');
     }
+
+    /**
+     * Resolve Teacher profile for a User, falling back to NIP/username or full_name matching
+     * when the user_id foreign key on teachers is not linked yet.
+     */
+    public static function resolveForUser(?User $user, bool $persistLink = true): ?self
+    {
+        if (!$user) {
+            return null;
+        }
+
+        $teacher = $user->teacher ?: self::where('user_id', $user->id)->first();
+        if ($teacher) {
+            return $teacher;
+        }
+
+        if (!empty($user->username)) {
+            $teacher = self::where('nip', $user->username)->first();
+        }
+
+        if (!$teacher && !empty($user->name)) {
+            $teacher = self::where('full_name', $user->name)->first();
+        }
+
+        if ($teacher && $persistLink && empty($teacher->user_id)) {
+            $teacher->update(['user_id' => $user->id]);
+        }
+
+        return $teacher;
+    }
+
+    /**
+     * Collect distinct subject IDs taught by this teacher from pivot assignments and teaching schedules.
+     */
+    public function assignedSubjectIds(): \Illuminate\Support\Collection
+    {
+        $pivotIds = $this->subjects()->pluck('subjects.id');
+        $classSubjectIds = $this->subjectClasses()->pluck('subject_id');
+        $scheduleIds = Schedule::where('teacher_id', $this->id)
+            ->where('is_activity', false)
+            ->whereNotNull('subject_id')
+            ->distinct()
+            ->pluck('subject_id');
+
+        return $pivotIds
+            ->merge($classSubjectIds)
+            ->merge($scheduleIds)
+            ->filter(fn ($id) => (int) $id > 0)
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+    }
+
+    /**
+     * Fetch subjects for dropdown options: filtered to teacher's assigned subjects for regular teachers,
+     * or all subjects for privileged staff or teachers without any subject assignment yet.
+     */
+    public static function subjectsForOptions(?self $teacher, bool $isPrivileged, array $columns = ['*'])
+    {
+        $assignedIds = (!$isPrivileged && $teacher)
+            ? $teacher->assignedSubjectIds()
+            : collect();
+
+        $query = Subject::orderBy('name');
+        if ($assignedIds->isNotEmpty()) {
+            $query->whereIn('id', $assignedIds);
+        }
+
+        return $query->get($columns);
+    }
 }

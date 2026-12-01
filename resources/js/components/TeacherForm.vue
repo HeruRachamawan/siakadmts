@@ -330,6 +330,13 @@ watch(
           subjectAssignments[subId].push(clsId);
         }
       });
+      if (val.subjects?.length) {
+        val.subjects.forEach(s => {
+          if (!subjectAssignments[s.id]) {
+            subjectAssignments[s.id] = [];
+          }
+        });
+      }
     } else if (val.subjects?.length) {
       val.subjects.forEach(s => {
         const allCls = (val.teaching_classes || val.teachingClasses || []).map(c => c.id);

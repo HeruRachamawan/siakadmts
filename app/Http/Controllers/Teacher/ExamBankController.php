@@ -23,11 +23,7 @@ class ExamBankController extends Controller
 {
     private function getTeacher(Request $request): ?Teacher
     {
-        $user = $request->user();
-        if ($user && $user->teacher) {
-            return $user->teacher;
-        }
-        return null;
+        return Teacher::resolveForUser($request->user());
     }
 
     /**
@@ -176,11 +172,7 @@ class ExamBankController extends Controller
             ];
         }
 
-        if (!$isPrivileged && $teacher && $teacher->subjects()->exists()) {
-            $subjects = $teacher->subjects()->orderBy('name')->get(['subjects.id', 'subjects.name', 'subjects.code']);
-        } else {
-            $subjects = Subject::orderBy('name')->get(['id', 'name', 'code']);
-        }
+        $subjects = Teacher::subjectsForOptions($teacher, $isPrivileged, ['id', 'name', 'code']);
 
         $academicYears = AcademicYear::orderBy('id', 'desc')->get();
         $activeYear = AcademicYear::where('is_active', true)->first() ?? $academicYears->first();
