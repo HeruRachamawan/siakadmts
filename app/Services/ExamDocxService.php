@@ -291,6 +291,8 @@ class ExamDocxService
         $currentType = 'pg';
         $inQuestionsArea = false;
         $inAnswerKeySection = false;
+        $inMatchingKeyBlock = false;
+        $lastMatchingQuestionRange = null; // [startIdx, endIdx]
         $bottomKeys = []; // [qNum => answer]
         $warnings = [];
 
@@ -307,6 +309,9 @@ class ExamDocxService
         for ($idx = 0; $idx < count($blocks); $idx++) {
             $block = $blocks[$idx];
             if (($block['kind'] ?? '') === 'structured_table') {
+                $inAnswerKeySection = false;
+                $inMatchingKeyBlock = false;
+                $beforeCount = count($questions);
                 $this->consumeStructuredTableBlock(
                     $block['table_type'] ?? $currentType,
                     $block['items'] ?? [],
@@ -318,6 +323,12 @@ class ExamDocxService
                     $lastTarget,
                     $flushCurrent
                 );
+                $afterCount = count($questions);
+                if (($block['table_type'] ?? $currentType) === 'matching' && $afterCount > $beforeCount) {
+                    $lastMatchingQuestionRange = [$beforeCount, $afterCount - 1];
+                } else {
+                    $lastMatchingQuestionRange = null;
+                }
                 continue;
             }
 
@@ -329,6 +340,9 @@ class ExamDocxService
                         ? $this->parseMatchingTableRows($rawRows, $plainTableMeta)
                         : $this->parseTrueFalseTableRows($rawRows, $plainTableMeta);
                     if (!empty($tblItems)) {
+                        $inAnswerKeySection = false;
+                        $inMatchingKeyBlock = false;
+                        $beforeCount = count($questions);
                         $this->consumeStructuredTableBlock(
                             $plainTableMeta['type'],
                             $tblItems,
@@ -340,6 +354,12 @@ class ExamDocxService
                             $lastTarget,
                             $flushCurrent
                         );
+                        $afterCount = count($questions);
+                        if ($plainTableMeta['type'] === 'matching' && $afterCount > $beforeCount) {
+                            $lastMatchingQuestionRange = [$beforeCount, $afterCount - 1];
+                        } else {
+                            $lastMatchingQuestionRange = null;
+                        }
                         continue;
                     }
                 }
@@ -386,8 +406,23 @@ class ExamDocxService
                 continue;
             }
 
-            // Split Word soft-breaks (Shift+Enter / <w:br/>) inside a single paragraph into individual line blocks
+            // Split glued "Kunci Jawaban:" or "Kunci Jawaban (Skor Maksimal: X):" appended onto end of stem/option without newline
             $rawBlockText = (string) ($block['text'] ?? '');
+            if (($block['kind'] ?? '') === 'paragraph'
+                && preg_match('/^(.+?)\s*(Kunci\s+Jawaban(?:\s*\([^)]*\))?\s*[:=].*)$/isu', $rawBlockText, $gluedKeyMatch)
+                && trim($gluedKeyMatch[1]) !== ''
+                && !preg_match('/^(?:kunci\s*jawaban|pedoman|kunci|jawaban)\b/iu', trim($gluedKeyMatch[1]))
+            ) {
+                $leftPart = trim($gluedKeyMatch[1]);
+                $rightPart = trim($gluedKeyMatch[2]);
+                array_splice($blocks, $idx + 1, 0, [
+                    ['kind' => 'paragraph', 'text' => $leftPart, 'html' => e($leftPart), 'image' => $block['image'] ?? null],
+                    ['kind' => 'paragraph', 'text' => $rightPart, 'html' => e($rightPart), 'image' => null],
+                ]);
+                continue;
+            }
+
+            // Split Word soft-breaks (Shift+Enter / <w:br/>) inside a single paragraph into individual line blocks
             if (($block['kind'] ?? '') === 'paragraph' && str_contains($rawBlockText, "\n")) {
                 $subBlocks = $this->splitSoftBreakParagraphBlock($block);
                 if (count($subBlocks) > 1) {
@@ -418,25 +453,45 @@ class ExamDocxService
                 continue;
             }
 
-            // Detect KUNCI JAWABAN section at bottom
+            // Exit post-table matching key block or bottom answer key section when a new Section Header or Question starts
+            $detectedSectionType = $this->detectSectionHeaderType($line);
+            if ($detectedSectionType !== null) {
+                $inAnswerKeySection = false;
+                $inMatchingKeyBlock = false;
+                $lastMatchingQuestionRange = null;
+                $flushCurrent();
+                $currentType = $detectedSectionType;
+                $inQuestionsArea = true;
+                $lastTarget = null;
+                continue;
+            }
+
+            if ($inMatchingKeyBlock) {
+                if ($this->applyMatchingKeyLine($line, $questions, $lastMatchingQuestionRange)) {
+                    continue;
+                }
+                if ($this->isQuestionStartLine($line, null, $questions)) {
+                    $inMatchingKeyBlock = false;
+                    $lastMatchingQuestionRange = null;
+                    // Fall through to question start handling below
+                } else {
+                    continue;
+                }
+            }
+
+            // Detect KUNCI JAWABAN header: right after matching table -> per-table matching key block; else -> bottom key section
             if (preg_match('/^(?:\[\s*)?kunci\s+jawaban(?:\s*\])?\s*:?$/iu', $line)) {
                 $flushCurrent();
-                $inAnswerKeySection = true;
+                if ($lastMatchingQuestionRange !== null) {
+                    $inMatchingKeyBlock = true;
+                } else {
+                    $inAnswerKeySection = true;
+                }
                 continue;
             }
 
             if ($inAnswerKeySection) {
                 $this->parseBottomAnswerKeysLine($line, $bottomKeys);
-                continue;
-            }
-
-            // Detect Section Type Header (e.g. "[PG]", "I. PILIHAN GANDA", "II. URAIAN / ESSAY")
-            $detectedSectionType = $this->detectSectionHeaderType($line);
-            if ($detectedSectionType !== null) {
-                $flushCurrent();
-                $currentType = $detectedSectionType;
-                $inQuestionsArea = true;
-                $lastTarget = null;
                 continue;
             }
 
@@ -667,11 +722,22 @@ class ExamDocxService
             }
 
             // Multiple rows under one numbered question -> merge into 1 matrix-mode matching question
+            $sortedRightByLetter = [];
+            foreach ($tblItems as $pIdx => $rowItem) {
+                $rLetter = strtoupper(trim((string) ($rowItem['matching_right_letter'] ?? chr(65 + $pIdx))));
+                $rText = trim((string) ($rowItem['matching_right_text'] ?? ''));
+                if ($rText !== '' && !isset($sortedRightByLetter[$rLetter])) {
+                    $sortedRightByLetter[$rLetter] = $rText;
+                }
+            }
+            ksort($sortedRightByLetter);
+            $rightOrdered = array_values($sortedRightByLetter);
+
             $pairs = [];
             $keyTokens = [];
             foreach ($tblItems as $pIdx => $rowItem) {
                 $leftPlain = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) ($rowItem['question_text'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-                $rightPlain = trim((string) ($rowItem['matching_right_text'] ?? ''));
+                $rightPlain = $rightOrdered[$pIdx] ?? trim((string) ($rowItem['matching_right_text'] ?? ''));
                 $ansKey = strtoupper(substr(trim((string) ($rowItem['correct_answer'] ?? chr(65 + $pIdx))), 0, 1)) ?: chr(65 + $pIdx);
                 $pairs[] = [
                     'left' => $leftPlain,
@@ -712,6 +778,87 @@ class ExamDocxService
         foreach ($tblItems as $tblItem) {
             $questions[] = $this->finalizeQuestionItem($tblItem);
         }
+    }
+
+    /**
+     * Parse post-table matching key lines like:
+     *   "Jumlah pemain ... -> B. 11 Orang"
+     *   "1. Jumlah pemain ... -> B"
+     *   "1 -> B"
+     * and apply them back to the just-parsed matching question(s).
+     */
+    private function applyMatchingKeyLine(string $line, array &$questions, ?array $range): bool
+    {
+        if ($range === null) {
+            return false;
+        }
+        if (!preg_match('/^(.+?)\s*(?:->|=>|→)\s*(.+)$/u', $line, $m)) {
+            return false;
+        }
+
+        $leftPart = trim($m[1]);
+        $rightPart = trim($m[2]);
+        if (!preg_match('/^\(?([A-Za-z])(?:\s*[\.\)]|\b)/u', $rightPart, $rm)) {
+            return false;
+        }
+        $ansLetter = strtoupper($rm[1]);
+
+        $norm = fn (string $s) => strtolower(trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', html_entity_decode(strip_tags($s), ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
+        $leftClean = preg_replace('/^\d{1,3}\s*[\.\)]\s*/u', '', $leftPart);
+        $leftNorm = $norm((string) $leftClean);
+
+        [$startIdx, $endIdx] = $range;
+        for ($qi = $startIdx; $qi <= $endIdx; $qi++) {
+            if (!isset($questions[$qi]) || ($questions[$qi]['question_type'] ?? '') !== 'matching') {
+                continue;
+            }
+            $opts = is_array($questions[$qi]['options']) ? $questions[$qi]['options'] : [];
+
+            // Matrix matching question (1 question -> N pairs)
+            if (($opts['mode'] ?? '') === 'matrix' && !empty($opts['pairs'])) {
+                $pairs = $opts['pairs'];
+                $matchedPairIdx = null;
+                if (preg_match('/^(\d{1,3})$/', $leftPart, $numOnly)) {
+                    $idxCand = intval($numOnly[1]) - 1;
+                    if (isset($pairs[$idxCand])) {
+                        $matchedPairIdx = $idxCand;
+                    }
+                }
+                if ($matchedPairIdx === null && $leftNorm !== '') {
+                    foreach ($pairs as $pIdx => $pair) {
+                        $pNorm = $norm((string) ($pair['left'] ?? ''));
+                        if ($pNorm !== '' && ($pNorm === $leftNorm || str_contains($pNorm, $leftNorm) || str_contains($leftNorm, $pNorm))) {
+                            $matchedPairIdx = $pIdx;
+                            break;
+                        }
+                    }
+                }
+                if ($matchedPairIdx !== null) {
+                    $pairs[$matchedPairIdx]['key'] = $ansLetter;
+                    $questions[$qi]['options']['pairs'] = $pairs;
+                    $keyTokens = [];
+                    foreach ($pairs as $pIdx => $pair) {
+                        $k = strtoupper(substr(trim((string) ($pair['key'] ?? chr(65 + $pIdx))), 0, 1)) ?: chr(65 + $pIdx);
+                        $keyTokens[] = ($pIdx + 1) . '-' . $k;
+                    }
+                    $questions[$qi]['correct_answer'] = implode(', ', $keyTokens);
+                    return true;
+                }
+            } else {
+                // Single-mode matching question
+                $qNorm = $norm((string) ($questions[$qi]['question_text'] ?? ''));
+                $matchesNum = preg_match('/^(\d{1,3})$/', $leftPart, $numOnly) && intval($numOnly[1]) === intval($questions[$qi]['question_number'] ?? 0);
+                if ($matchesNum || ($qNorm !== '' && $leftNorm !== '' && ($qNorm === $leftNorm || str_contains($qNorm, $leftNorm) || str_contains($leftNorm, $qNorm)))) {
+                    $questions[$qi]['correct_answer'] = $ansLetter;
+                    if (isset($questions[$qi]['options']) && is_array($questions[$qi]['options'])) {
+                        $questions[$qi]['options']['key'] = $ansLetter;
+                    }
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // -------------------------------------------------------------------------
@@ -1947,6 +2094,7 @@ class ExamDocxService
 
             $qItem = $this->initEmptyQuestion($qNum, 'matching', $leftPlain, $leftHtml ?: e($leftPlain), $leftCell['image'] ?? null);
             $qItem['matching_right_text'] = $rightCleanText;
+            $qItem['matching_right_letter'] = $rightLetter;
             $qItem['correct_answer'] = $ansLetter ?: $rightLetter;
             // Ensure question_text doesn't double-wrap <p><p>...</p></p> if $leftHtml already has <p>
             if (str_starts_with($leftHtml, '<p>')) {
@@ -2553,7 +2701,7 @@ class ExamDocxService
             $item['options'] = null;
         }
 
-        unset($item['matching_right_text'], $item['is_unnumbered_preamble'], $item['stimulus']);
+        unset($item['matching_right_text'], $item['matching_right_letter'], $item['is_unnumbered_preamble'], $item['stimulus']);
         return $item;
     }
 
