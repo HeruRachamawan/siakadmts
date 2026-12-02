@@ -189,9 +189,29 @@ class ExamDocxService
         $numCounters = []; // [numId => [ilvl => currentCount]]
         $blocks = [];
 
-        // Extract top-level body nodes in order so Word tables (<w:tbl>) are parsed by row & cell
+        // Extract top-level body nodes in order (including blocks wrapped inside Word <w:sdt> content controls)
         $bodyChildren = $xpath->query('/w:document/w:body/*');
-        foreach ($bodyChildren as $node) {
+        $this->appendDocxNodesToBlocks($xpath, $bodyChildren, $zip, $relsMap, $numberingDefs, $numCounters, $extractedImagesCache, $blocks);
+
+        $zip->close();
+
+        return $this->parseParagraphBlocks($blocks);
+    }
+
+    private function appendDocxNodesToBlocks(
+        \DOMXPath $xpath,
+        ?\DOMNodeList $nodes,
+        ZipArchive $zip,
+        array $relsMap,
+        array $numberingDefs,
+        array &$numCounters,
+        array &$extractedImagesCache,
+        array &$blocks
+    ): void {
+        if (!$nodes) {
+            return;
+        }
+        foreach ($nodes as $node) {
             if ($node->nodeName === 'w:p') {
                 $blocks[] = $this->extractSingleParagraphBlock($xpath, $node, $zip, $relsMap, $numberingDefs, $numCounters, $extractedImagesCache);
             } elseif ($node->nodeName === 'w:tbl') {
@@ -199,12 +219,11 @@ class ExamDocxService
                 foreach ($tableBlocks as $tb) {
                     $blocks[] = $tb;
                 }
+            } elseif ($node->nodeName === 'w:sdt') {
+                $sdtChildren = $xpath->query('./w:sdtContent/*', $node);
+                $this->appendDocxNodesToBlocks($xpath, $sdtChildren, $zip, $relsMap, $numberingDefs, $numCounters, $extractedImagesCache, $blocks);
             }
         }
-
-        $zip->close();
-
-        return $this->parseParagraphBlocks($blocks);
     }
 
     /**
@@ -406,10 +425,10 @@ class ExamDocxService
                 continue;
             }
 
-            // Split glued "Kunci Jawaban:" or "Kunci Jawaban (Skor Maksimal: X):" appended onto end of stem/option without newline
+            // Split glued "Kunci Jawaban:" / "Kunci Jawaban (Skor Maksimal: X):" / "Kunci Jawaban: (Skor Maksimal: X)" appended onto end of stem/option without newline
             $rawBlockText = (string) ($block['text'] ?? '');
             if (($block['kind'] ?? '') === 'paragraph'
-                && preg_match('/^(.+?)\s*(Kunci\s+Jawaban(?:\s*\([^)]*\))?\s*[:=].*)$/isu', $rawBlockText, $gluedKeyMatch)
+                && preg_match('/^(.+?)\s*(Kunci\s+Jawaban\s*(?:\([^)]*\)\s*[:=]|[:=]\s*(?:\([^)]*\))?).*)$/isu', $rawBlockText, $gluedKeyMatch)
                 && trim($gluedKeyMatch[1]) !== ''
                 && !preg_match('/^(?:kunci\s*jawaban|pedoman|kunci|jawaban)\b/iu', trim($gluedKeyMatch[1]))
             ) {
@@ -479,20 +498,31 @@ class ExamDocxService
                 }
             }
 
-            // Detect KUNCI JAWABAN header: right after matching table -> per-table matching key block; else -> bottom key section
+            // Detect KUNCI JAWABAN header:
+            // - Right after a matching table -> per-table matching key block
+            // - Inside an active Essay/Short Answer question -> treat as that question's own answer key (do NOT enter bottom key section!)
+            // - Otherwise -> bottom key section (unless later lines start a real question)
             if (preg_match('/^(?:\[\s*)?kunci\s+jawaban(?:\s*\])?\s*:?$/iu', $line)) {
-                $flushCurrent();
-                if ($lastMatchingQuestionRange !== null) {
+                if ($lastMatchingQuestionRange !== null && !$current) {
                     $inMatchingKeyBlock = true;
-                } else {
-                    $inAnswerKeySection = true;
+                    continue;
                 }
+                if ($current && in_array($current['question_type'], ['essay', 'short_answer'], true)) {
+                    $lastTarget = 'correct_answer';
+                    continue;
+                }
+                $flushCurrent();
+                $inAnswerKeySection = true;
                 continue;
             }
 
             if ($inAnswerKeySection) {
-                $this->parseBottomAnswerKeysLine($line, $bottomKeys);
-                continue;
+                if (!$this->looksLikeBottomAnswerKeyLine($line) && $this->isQuestionStartLine($line, null, $questions)) {
+                    $inAnswerKeySection = false;
+                } else {
+                    $this->parseBottomAnswerKeysLine($line, $bottomKeys);
+                    continue;
+                }
             }
 
             // Skip cover instruction sentences before questions start
@@ -2088,13 +2118,14 @@ class ExamDocxService
             }
 
             $ansLetter = null;
-            if (preg_match('/^([A-Za-z])(?:\b|\.)/u', $ansText, $am)) {
+            if (preg_match('/^([A-Za-z])(?:\s*[\.\)]|$)/u', $ansText, $am)) {
                 $ansLetter = strtoupper($am[1]);
             }
 
             $qItem = $this->initEmptyQuestion($qNum, 'matching', $leftPlain, $leftHtml ?: e($leftPlain), $leftCell['image'] ?? null);
             $qItem['matching_right_text'] = $rightCleanText;
             $qItem['matching_right_letter'] = $rightLetter;
+            $qItem['matching_raw_ans_text'] = ($ansLetter === null && $ansText !== '') ? $ansText : null;
             $qItem['correct_answer'] = $ansLetter ?: $rightLetter;
             // Ensure question_text doesn't double-wrap <p><p>...</p></p> if $leftHtml already has <p>
             if (str_starts_with($leftHtml, '<p>')) {
@@ -2102,6 +2133,46 @@ class ExamDocxService
             }
             $items[] = $qItem;
         }
+
+        // Resolve word/phrase answer keys (e.g. "Quraisy" -> "H") against parsed right-column options
+        $normTxt = fn (string $s) => strtolower(trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $s)));
+        foreach ($items as &$it) {
+            if (empty($it['matching_raw_ans_text'])) {
+                unset($it['matching_raw_ans_text']);
+                continue;
+            }
+            $targetNorm = $normTxt((string) $it['matching_raw_ans_text']);
+            unset($it['matching_raw_ans_text']);
+            if ($targetNorm === '') {
+                continue;
+            }
+            $bestLetter = null;
+            $bestScore = 0;
+            foreach ($items as $cand) {
+                $candNorm = $normTxt((string) ($cand['matching_right_text'] ?? ''));
+                if ($candNorm === '') continue;
+                if ($candNorm === $targetNorm) {
+                    $bestLetter = $cand['matching_right_letter'];
+                    break;
+                }
+                if (str_contains($candNorm, $targetNorm) || str_contains($targetNorm, $candNorm)) {
+                    $bestLetter = $cand['matching_right_letter'];
+                    $bestScore = 999;
+                } elseif ($bestScore < 999) {
+                    $wordsA = array_filter(explode(' ', $targetNorm));
+                    $wordsB = array_filter(explode(' ', $candNorm));
+                    $common = count(array_intersect($wordsA, $wordsB));
+                    if ($common > $bestScore) {
+                        $bestScore = $common;
+                        $bestLetter = $cand['matching_right_letter'];
+                    }
+                }
+            }
+            if ($bestLetter !== null) {
+                $it['correct_answer'] = $bestLetter;
+            }
+        }
+        unset($it);
 
         return $items;
     }
@@ -2605,8 +2676,8 @@ class ExamDocxService
             }
         }
 
-        // Plain metadata line like "Kunci: A", "Jawaban: B", or "Kunci Jawaban (Skor Maksimal: 8):"
-        if (preg_match('/^(?:kunci\s*jawaban|pedoman\s*(?:penskoran|jawaban)|kunci|jawaban)(?:\s*\([^)]*\))?\s*[:=]\s*(.*)$/iu', $line, $m)) {
+        // Plain metadata line like "Kunci: A", "Jawaban: B", "Kunci Jawaban (Skor Maksimal: 8):", or "Kunci Jawaban: (Skor Maksimal: 6)..."
+        if (preg_match('/^(?:kunci\s*jawaban|pedoman\s*(?:penskoran|jawaban)|kunci|jawaban)\s*(?:[:=]\s*(?:\([^)]*\)\s*)?|(?:\([^)]*\)\s*)+[:=])\s*(.*)$/iu', $line, $m)) {
             $inlineVal = trim($m[1]);
             if ($inlineVal !== '') {
                 $current['correct_answer'] = $this->normalizeAnswerKeyForType($current['question_type'], $inlineVal);
@@ -2620,6 +2691,11 @@ class ExamDocxService
         }
 
         return false;
+    }
+
+    private function looksLikeBottomAnswerKeyLine(string $line): bool
+    {
+        return (bool) preg_match('/^\d{1,3}\s*[\.\)\:\-]\s*(?:[A-Ea-e](?:,\s*[A-Ea-e])*|benar|salah|b|s)(?:\s+\d{1,3}\s*[\.\)\:\-]|$)/iu', $line);
     }
 
     private function parseBottomAnswerKeysLine(string $line, array &$bottomKeys): void
