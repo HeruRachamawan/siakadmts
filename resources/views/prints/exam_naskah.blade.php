@@ -1344,6 +1344,11 @@
 
             {{-- 4B. JIKA ADA SOAL MENJODOHKAN MODE MATRIKS (1 Soal Banyak Pasangan) --}}
             @if (!empty($matrixMatchingList))
+                @if (empty($singleMatchingList))
+                    <p class="section-desc" style="font-weight: bold; margin: 4px 0 8px 0;">
+                        Pasangkan pernyataan pada Kolom Kiri dengan pilihan jawaban yang paling tepat pada Kolom Kanan! Tuliskan huruf pilihannya saja pada kolom Jawaban di tengah!
+                    </p>
+                @endif
                 @foreach ($matrixMatchingList as $q)
                     <div class="question-item">
                         <span class="q-number">{{ $q->question_number }}.</span>
@@ -1361,15 +1366,26 @@
                             <table class="akm-table">
                                 <thead>
                                     <tr>
-                                        <th width="50%">Kolom Kiri (Pernyataan)</th>
-                                        <th width="50%">Kolom Kanan (Pilihan Jawaban)</th>
+                                        <th width="45%" style="text-align: left;">Kolom Kiri (Pernyataan)</th>
+                                        <th width="12%" style="text-align: center;">Jawaban</th>
+                                        <th width="43%" style="text-align: left;">Kolom Kanan (Pilihan Jawaban)</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($pairs as $pIdx => $pair)
+                                        @php
+                                            $pairKey = strtoupper(trim((string) ($pair['key'] ?? '')));
+                                        @endphp
                                         <tr>
-                                            <td><strong>{{ $pIdx + 1 }}.</strong> {{ $pair['left'] ?? '-' }}</td>
-                                            <td><strong>{{ chr(65 + $pIdx) }}.</strong> {{ $pair['right'] ?? '-' }}</td>
+                                            <td style="vertical-align: top;"><strong>{{ $pIdx + 1 }}.</strong> {{ $pair['left'] ?? '-' }}</td>
+                                            <td align="center" style="vertical-align: middle; font-weight: bold; font-size: 11pt;">
+                                                @if ($showKeys)
+                                                    <span style="color: #059669; font-weight: bold;">{{ $pairKey ?: '-' }}</span>
+                                                @else
+                                                    &nbsp;
+                                                @endif
+                                            </td>
+                                            <td style="vertical-align: top;"><strong>{{ chr(65 + $pIdx) }}.</strong> {{ $pair['right'] ?? '-' }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>
