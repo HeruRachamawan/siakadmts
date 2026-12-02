@@ -46,6 +46,8 @@ class ExamDocxService
         'ه' => 'E',
     ];
 
+    private const OPTION_MARKER_REGEX = '(?:[A-Ea-e]|أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)';
+
     /**
      * Generate a .docx binary file path (temp file) either as blank Template Naskah Soal
      * or exported from an existing ExamPackage.
@@ -276,7 +278,8 @@ class ExamDocxService
         };
 
         foreach ($lines as $line) {
-            $noBidi = preg_replace('/[\x{00A0}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', ' ', $line);
+            $noBidi = str_replace(["ا\u{0654}", "ا\u{0655}", "\u{06D4}"], ['أ', 'إ', '.'], $line);
+            $noBidi = preg_replace('/[\x{00A0}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', ' ', $noBidi);
             $clean = trim($noBidi);
 
             if (preg_match('/^\|(.+)\|$/u', $clean, $pm)) {
@@ -302,21 +305,26 @@ class ExamDocxService
             }
 
             // Tab-separated table rows copied directly from Microsoft Word / Google Docs / Excel
-            // Exclude Word bullet lists ("▪\ttext") and Word 2-col numbered lists ("32.\tquestion") or PG option lines ("A.\topt1\tB.\topt2")
+            // Exclude Word bullet lists ("▪\ttext"), 2-col numbered lists ("32.\tquestion"), and Latin/Arabic PG option lines ("A.\topt1\tB.\topt2" or "أ.\t...\tج.\t...")
             $tabEdgeClean = trim($noBidi, " \r\n");
+            $isPgOptionTabLine = false;
             if (str_contains($tabEdgeClean, "\t")) {
                 $rawTabCells = explode("\t", $tabEdgeClean);
                 $colCount = count($rawTabCells);
                 $firstTabText = trim($rawTabCells[0] ?? '');
                 $secondTabText = trim($rawTabCells[1] ?? '');
+                $thirdTabText = trim($rawTabCells[2] ?? '');
+                $optStartRegex = '/^\(?' . self::OPTION_MARKER_REGEX . '\s*[\.\)]/u';
                 $isBulletTabRow = (bool) preg_match('/^(?:[▪•●○■□❖✓✔\-\*\+–—]|o)$/iu', $firstTabText);
                 $isNumberedListTabRow = $colCount === 2 && preg_match('/^(?:soal\s*no\.?\s*|no\.?\s*)?\d{1,3}[\.\)]?$/iu', $firstTabText);
-                $isPgOptionTabRow = preg_match('/^\(?[A-Ea-e]\s*[\.\)]\s*/u', $firstTabText)
-                    && preg_match('/^\(?[B-Eb-e]\s*[\.\)]\s*/u', $secondTabText);
-                $isStandaloneOptionTabRow = $colCount === 2 && preg_match('/^\(?[A-Ea-e]\s*[\.\)]$/u', $firstTabText);
+                $isPgOptionTabLine = (bool) (
+                    (preg_match($optStartRegex, $firstTabText) && preg_match($optStartRegex, $secondTabText))
+                    || ($colCount >= 3 && preg_match($optStartRegex, $firstTabText) && preg_match($optStartRegex, $thirdTabText))
+                    || ($colCount === 2 && preg_match('/^\(?' . self::OPTION_MARKER_REGEX . '\s*[\.\)]$/u', $firstTabText))
+                );
                 $hasAnyTabContent = count(array_filter($rawTabCells, fn($c) => trim($c) !== '')) >= 1;
 
-                if ($colCount >= 2 && $hasAnyTabContent && !$isBulletTabRow && !$isNumberedListTabRow && !$isPgOptionTabRow && !$isStandaloneOptionTabRow) {
+                if ($colCount >= 2 && $hasAnyTabContent && !$isBulletTabRow && !$isNumberedListTabRow && !$isPgOptionTabLine) {
                     $flushBufferedTable($pendingPipeRows, ' | ');
                     $rowCells = [];
                     foreach ($rawTabCells as $cellStr) {
@@ -334,7 +342,7 @@ class ExamDocxService
 
             $flushBufferedTable($pendingPipeRows, ' | ');
             $flushBufferedTable($pendingTabRows, ' ');
-            $paraText = trim(preg_replace('/\t+/u', ' ', $noBidi));
+            $paraText = trim(preg_replace('/\t+/u', $isPgOptionTabLine ? '  ' : ' ', $noBidi));
             $blocks[] = [
                 'kind' => 'paragraph',
                 'text' => $paraText,
@@ -448,6 +456,16 @@ class ExamDocxService
                         }
                     }
                     continue;
+                }
+                if ($current && in_array($current['question_type'], ['pg', 'pg_complex'], true)) {
+                    $pgTableOpts = $this->extractOptionsFromTableRows($rawRows);
+                    if (!empty($pgTableOpts)) {
+                        foreach ($pgTableOpts as $optL => $optV) {
+                            $current['options'][$optL] = $optV;
+                            $lastTarget = 'option:' . $optL;
+                        }
+                        continue;
+                    }
                 }
                 if ($this->looksLikeArabicVocabularyTable($rawRows) || (in_array($currentType, ['short_answer', 'essay'], true) && (!$current || !empty($current['is_unnumbered_preamble'])))) {
                     $flushCurrent();
@@ -2517,7 +2535,8 @@ class ExamDocxService
 
     private function normalizeOptionMarker(string $rawMarker): ?string
     {
-        $clean = trim($rawMarker);
+        $clean = str_replace(["ا\u{0654}", "ا\u{0655}"], ['أ', 'إ'], trim($rawMarker));
+        $clean = trim(preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', $clean));
         if (preg_match('/^[A-Ea-e]$/', $clean)) {
             return strtoupper($clean);
         }
@@ -2719,18 +2738,76 @@ class ExamDocxService
         return trim($stripped) !== '' ? trim($stripped) : e($fallbackPlain);
     }
 
+    private function extractOptionsFromTableRows(array $rawRows): array
+    {
+        $extracted = [];
+        $markerOnlyRegex = '/^\(?(' . self::OPTION_MARKER_REGEX . ')\s*[\.\)]$/u';
+
+        foreach ($rawRows as $row) {
+            $nonEmptyCells = array_values(array_filter($row, fn($c) => trim((string) ($c['text'] ?? '')) !== ''));
+            if (empty($nonEmptyCells)) {
+                continue;
+            }
+            // Handle alternating [marker | optionText] columns (e.g. "أ." | "الإسم..." | "ج." | "الأدوات...")
+            $idx = 0;
+            $rowMatched = false;
+            while ($idx < count($nonEmptyCells)) {
+                $cellText = trim(str_replace(["ا\u{0654}", "ا\u{0655}", "\u{06D4}"], ['أ', 'إ', '.'], (string) ($nonEmptyCells[$idx]['text'] ?? '')));
+                $cellHtml = trim((string) ($nonEmptyCells[$idx]['html'] ?? ''));
+                if (preg_match($markerOnlyRegex, $cellText, $mm) && isset($nonEmptyCells[$idx + 1])) {
+                    $letter = $this->normalizeOptionMarker($mm[1]);
+                    $valText = trim((string) ($nonEmptyCells[$idx + 1]['text'] ?? ''));
+                    if ($letter !== null && $valText !== '' && !preg_match($markerOnlyRegex, $valText)) {
+                        $extracted[$letter] = $valText;
+                        $rowMatched = true;
+                        $idx += 2;
+                        continue;
+                    }
+                }
+                $parsedCell = $this->tryParseOptionLine($cellText, $cellHtml);
+                if (!empty($parsedCell)) {
+                    foreach ($parsedCell as $pLetter => $pVal) {
+                        $extracted[$pLetter] = $pVal;
+                    }
+                    $rowMatched = true;
+                } elseif (!$rowMatched) {
+                    // Cell doesn't start with option marker -> abort if table looks like a non-option data table
+                    return [];
+                }
+                $idx++;
+            }
+        }
+
+        return count($extracted) >= 2 ? $extracted : [];
+    }
+
     private function tryParseOptionLine(string $line, string $html): array
     {
-        $markerRegex = '(?:[A-Ea-e]|أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)';
+        $cleanLine = str_replace(["ا\u{0654}", "ا\u{0655}", "\u{06D4}"], ['أ', 'إ', '.'], $line);
+        $cleanLine = trim(preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', $cleanLine));
+        $markerRegex = self::OPTION_MARKER_REGEX;
         // Support multi-options on one line separated by tabs or 2+ spaces: "A. text   B. text" or "أ. ...  ج. ..."
-        $chunks = preg_split('/(?:\t|\s{2,})(?=\(?' . $markerRegex . '\s*[\.\)])/u', $line);
+        $chunks = preg_split('/(?:\t|\s{2,})(?=\(?' . $markerRegex . '\s*[\.\)])/u', $cleanLine);
         $result = [];
+
+        // Rejoin alternating standalone marker chunks: ["أ.", "الإِسْمُ", "ج.", "الأَدَاوَتُ"]
+        $normalizedChunks = [];
+        for ($ci = 0; $ci < count($chunks); $ci++) {
+            $ch = trim($chunks[$ci]);
+            if (preg_match('/^\(?' . $markerRegex . '\s*[\.\)]$/u', $ch) && isset($chunks[$ci + 1])) {
+                $normalizedChunks[] = $ch . ' ' . trim($chunks[$ci + 1]);
+                $ci++;
+            } elseif ($ch !== '') {
+                $normalizedChunks[] = $ch;
+            }
+        }
+        $chunks = $normalizedChunks;
 
         // Two-column option recovery: when left column lost its marker (e.g. "سُلَّامٌ   ج. بُسْتَانٌ" -> A + C, B + D)
         if (
             count($chunks) === 2
-            && !preg_match('/^\(?' . $markerRegex . '\s*[\.\)]\s*/u', trim(preg_replace('/[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', $chunks[0])))
-            && preg_match('/^\(?(' . $markerRegex . ')\s*[\.\)]\s*(.*)$/u', trim(preg_replace('/[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', $chunks[1])), $rm)
+            && !preg_match('/^\(?' . $markerRegex . '\s*[\.\)]\s*/u', $chunks[0])
+            && preg_match('/^\(?(' . $markerRegex . ')\s*[\.\)]\s*(.*)$/u', $chunks[1], $rm)
         ) {
             $leftText = trim($chunks[0]);
             $rightLetter = $this->normalizeOptionMarker($rm[1]);
@@ -2774,16 +2851,16 @@ class ExamDocxService
     }
 
     /**
-     * Split sequential inline options merged on one line with a single space,
-     * e.g. "A. Teks A B. Teks B" -> ['A' => 'Teks A', 'B' => 'Teks B'].
+     * Split sequential or 2-column paired inline options merged on one line with a single space,
+     * e.g. "A. Teks A B. Teks B" or 2-col Arabic "أ. ... ج. ..." -> ['A' => '...', 'C' => '...'].
      */
     private function splitSequentialInlineOptions(string $startLetter, string $text): array
     {
         $order = ['A', 'B', 'C', 'D', 'E'];
         $arabicCounterparts = [
             'B' => 'ب',
-            'C' => 'ج',
-            'D' => 'د',
+            'C' => 'ج|ت',
+            'D' => 'د|ث',
             'E' => 'هـ|ه',
         ];
         $idx = array_search(strtoupper($startLetter), $order, true);
@@ -2796,24 +2873,33 @@ class ExamDocxService
         $currText = trim($text);
 
         while ($idx + 1 < count($order)) {
-            $nextLetter = $order[$idx + 1];
-            $nextAlts = isset($arabicCounterparts[$nextLetter])
-                ? '(?:' . $nextLetter . '|' . $arabicCounterparts[$nextLetter] . ')'
-                : $nextLetter;
-            $pattern = '/^(.*?)\s+(?:\(' . $nextAlts . '\)|' . $nextAlts . '\s*[\.\)])\s+(.+)$/su';
-            if (preg_match($pattern, $currText, $m)) {
-                $left = trim($m[1]);
-                $right = trim($m[2]);
-                // Avoid splitting on standalone single-letter initials like "H. B. Jassin"
-                if ($left !== '' && !preg_match('/(?:^|\s)[A-Z]\.$/u', $left)) {
-                    $result[$currLetter] = $left;
-                    $currLetter = $nextLetter;
-                    $currText = $right;
-                    $idx++;
+            $matchedStep = null;
+            foreach ([1, 2] as $step) {
+                if ($idx + $step >= count($order)) {
                     continue;
                 }
+                $nextLetter = $order[$idx + $step];
+                $nextAlts = isset($arabicCounterparts[$nextLetter])
+                    ? '(?:' . $nextLetter . '|' . $arabicCounterparts[$nextLetter] . ')'
+                    : $nextLetter;
+                $pattern = '/^(.*?)\s+(?:\(' . $nextAlts . '\)|' . $nextAlts . '\s*[\.\)])\s+(.+)$/su';
+                if (preg_match($pattern, $currText, $m)) {
+                    $left = trim($m[1]);
+                    $right = trim($m[2]);
+                    // Avoid splitting on standalone single-letter initials like "H. B. Jassin"
+                    if ($left !== '' && !preg_match('/(?:^|\s)[A-Z]\.$/u', $left)) {
+                        $result[$currLetter] = $left;
+                        $currLetter = $nextLetter;
+                        $currText = $right;
+                        $idx += $step;
+                        $matchedStep = $step;
+                        break;
+                    }
+                }
             }
-            break;
+            if ($matchedStep === null) {
+                break;
+            }
         }
 
         $result[$currLetter] = $currText;
@@ -2822,12 +2908,12 @@ class ExamDocxService
 
     private function hasInlineOptionsSequence(string $text): bool
     {
-        return (bool) preg_match('/(?:^|\s|[.…?!:])(?:A|أ|ا|إ|آ)[\.\)]\s+.+?(?:\s|[.…?!:])(?:B|ب)[\.\)]\s+/us', $text);
+        return (bool) preg_match('/(?:^|\s|[.…?!؟:])(?:A|أ|ا|إ|آ)[\.\)]\s+.+?(?:\s|[.…?!؟:])(?:B|ب|C|ج|ت)[\.\)]\s+/us', $text);
     }
 
     private function splitInlineOptionsIntoQuestion(array &$current, string $restPlain, bool $appendPrompt = false): void
     {
-        $parts = preg_split('/(?=(?:(?<=^)|(?<=\s)|(?<=[.…?!:]))(?:[A-E]|أ|ا|إ|آ|ب|ج|د|هـ|ه)[\.\)]\s+)/u', $restPlain);
+        $parts = preg_split('/(?=(?:(?<=^)|(?<=\s)|(?<=[.…?!؟:]))' . self::OPTION_MARKER_REGEX . '[\.\)]\s+)/u', $restPlain);
         if (count($parts) <= 1) {
             return;
         }
@@ -2840,7 +2926,7 @@ class ExamDocxService
             }
         }
         foreach ($parts as $part) {
-            if (preg_match('/^([A-E]|أ|ا|إ|آ|ب|ج|د|هـ|ه)[\.\)]\s*(.*)$/u', trim($part), $m)) {
+            if (preg_match('/^(' . self::OPTION_MARKER_REGEX . ')[\.\)]\s*(.*)$/u', trim($part), $m)) {
                 $letter = $this->normalizeOptionMarker($m[1]);
                 if ($letter !== null) {
                     $current['options'][$letter] = trim($m[2]);
@@ -3003,14 +3089,16 @@ class ExamDocxService
             return null;
         }
         if ($type === 'pg') {
-            if (preg_match('/([A-Ea-e])/', $clean, $m)) {
-                return strtoupper($m[1]);
+            if (preg_match('/(' . self::OPTION_MARKER_REGEX . ')/u', str_replace(["ا\u{0654}", "ا\u{0655}"], ['أ', 'إ'], $clean), $m)) {
+                return $this->normalizeOptionMarker($m[1]) ?? strtoupper($m[1]);
             }
             return strtoupper($clean);
         }
         if ($type === 'pg_complex') {
-            $letters = preg_split('/[\s,;]+/', strtoupper($clean), -1, PREG_SPLIT_NO_EMPTY);
-            $valid = array_values(array_unique(array_filter($letters, fn($l) => in_array($l, ['A', 'B', 'C', 'D', 'E'], true))));
+            $normClean = str_replace(["ا\u{0654}", "ا\u{0655}"], ['أ', 'إ'], $clean);
+            $tokens = preg_split('/[\s,;.]+/u', $normClean, -1, PREG_SPLIT_NO_EMPTY);
+            $mapped = array_filter(array_map(fn($t) => $this->normalizeOptionMarker($t), $tokens));
+            $valid = array_values(array_unique(array_filter($mapped, fn($l) => in_array($l, ['A', 'B', 'C', 'D', 'E'], true))));
             sort($valid);
             return !empty($valid) ? implode(',', $valid) : strtoupper($clean);
         }
