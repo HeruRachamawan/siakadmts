@@ -290,16 +290,21 @@ class ExamDocxService
             }
 
             // Tab-separated table rows copied directly from Microsoft Word / Google Docs / Excel
+            // Exclude Word bullet lists ("▪\ttext") and Word 2-col numbered lists ("32.\tquestion") or PG option lines ("A.\topt1\tB.\topt2")
             $tabEdgeClean = trim($noBidi, " \r\n");
             if (str_contains($tabEdgeClean, "\t")) {
                 $rawTabCells = explode("\t", $tabEdgeClean);
+                $colCount = count($rawTabCells);
                 $firstTabText = trim($rawTabCells[0] ?? '');
                 $secondTabText = trim($rawTabCells[1] ?? '');
-                $isPgOptionTabRow = preg_match('/^\(?[A-Ea-e]\s*[\.\)]\s+/u', $firstTabText)
-                    && preg_match('/^\(?[B-Eb-e]\s*[\.\)]\s+/u', $secondTabText);
+                $isBulletTabRow = (bool) preg_match('/^(?:[▪•●○■□❖✓✔\-\*\+–—]|o)$/iu', $firstTabText);
+                $isNumberedListTabRow = $colCount === 2 && preg_match('/^(?:soal\s*no\.?\s*|no\.?\s*)?\d{1,3}[\.\)]?$/iu', $firstTabText);
+                $isPgOptionTabRow = preg_match('/^\(?[A-Ea-e]\s*[\.\)]\s*/u', $firstTabText)
+                    && preg_match('/^\(?[B-Eb-e]\s*[\.\)]\s*/u', $secondTabText);
+                $isStandaloneOptionTabRow = $colCount === 2 && preg_match('/^\(?[A-Ea-e]\s*[\.\)]$/u', $firstTabText);
                 $hasAnyTabContent = count(array_filter($rawTabCells, fn($c) => trim($c) !== '')) >= 1;
 
-                if (count($rawTabCells) >= 2 && $hasAnyTabContent && !$isPgOptionTabRow) {
+                if ($colCount >= 2 && $hasAnyTabContent && !$isBulletTabRow && !$isNumberedListTabRow && !$isPgOptionTabRow && !$isStandaloneOptionTabRow) {
                     $flushBufferedTable($pendingPipeRows, ' | ');
                     $rowCells = [];
                     foreach ($rawTabCells as $cellStr) {
@@ -317,10 +322,11 @@ class ExamDocxService
 
             $flushBufferedTable($pendingPipeRows, ' | ');
             $flushBufferedTable($pendingTabRows, ' ');
+            $paraText = trim(preg_replace('/\t+/u', ' ', $noBidi));
             $blocks[] = [
                 'kind' => 'paragraph',
-                'text' => $clean,
-                'html' => $clean !== '' ? e($clean) : '',
+                'text' => $paraText,
+                'html' => $paraText !== '' ? e($paraText) : '',
                 'image' => null,
             ];
         }
@@ -385,11 +391,16 @@ class ExamDocxService
 
             if (($block['kind'] ?? '') === 'table_rows') {
                 $rawRows = $block['rows'] ?? [];
-                $plainTableMeta = $this->classifyStructuredTable($rawRows, $currentType);
+                // Skip leading single-cell merged title/instruction row when classifying a multi-column structured table
+                $classifiableRows = $rawRows;
+                if (count($rawRows) >= 3 && count($rawRows[0] ?? []) === 1 && count($rawRows[1] ?? []) >= 2) {
+                    $classifiableRows = array_slice($rawRows, 1);
+                }
+                $plainTableMeta = $this->classifyStructuredTable($classifiableRows, $currentType);
                 if ($plainTableMeta !== null) {
                     $tblItems = $plainTableMeta['type'] === 'matching'
-                        ? $this->parseMatchingTableRows($rawRows, $plainTableMeta)
-                        : $this->parseTrueFalseTableRows($rawRows, $plainTableMeta);
+                        ? $this->parseMatchingTableRows($classifiableRows, $plainTableMeta)
+                        : $this->parseTrueFalseTableRows($classifiableRows, $plainTableMeta);
                     if (!empty($tblItems)) {
                         $inAnswerKeySection = false;
                         $inMatchingKeyBlock = false;
@@ -397,7 +408,7 @@ class ExamDocxService
                         $this->consumeStructuredTableBlock(
                             $plainTableMeta['type'],
                             $tblItems,
-                            $rawRows,
+                            $classifiableRows,
                             $current,
                             $questions,
                             $inQuestionsArea,
@@ -413,6 +424,18 @@ class ExamDocxService
                         }
                         continue;
                     }
+                }
+                if ($inMatchingKeyBlock || $inAnswerKeySection) {
+                    foreach ($rawRows as $rRow) {
+                        $joinedRow = trim(implode(' ', array_filter(array_map(fn($c) => trim((string) ($c['text'] ?? '')), $rRow), fn($t) => $t !== '')));
+                        if ($joinedRow === '') continue;
+                        if ($inMatchingKeyBlock) {
+                            $this->applyMatchingKeyLine($joinedRow, $questions, $lastMatchingQuestionRange);
+                        } else {
+                            $this->parseBottomAnswerKeysLine($joinedRow, $bottomKeys);
+                        }
+                    }
+                    continue;
                 }
                 if ($this->looksLikeArabicVocabularyTable($rawRows) || (in_array($currentType, ['short_answer', 'essay'], true) && (!$current || !empty($current['is_unnumbered_preamble'])))) {
                     $flushCurrent();
@@ -537,7 +560,13 @@ class ExamDocxService
             if (preg_match('/^(?:\[\s*)?(?:keterangan\s+kunci\s+jawaban(?:\s+menjodohkan)?|kunci\s+jawaban(?:\s+menjodohkan)?|pembahasan\s+kunci\s+jawaban)(?:\s*\])?\s*:?$/iu', $line)) {
                 if ($currentType === 'matching' || ($lastMatchingQuestionRange !== null && !$current)) {
                     if ($current) {
-                        if (!empty($current['matching_right_text']) || empty($current['is_unnumbered_preamble'])) {
+                        $curPlain = trim(strip_tags((string) ($current['question_text'] ?? '')));
+                        if (!empty($current['matching_right_text'])
+                            || empty($current['is_unnumbered_preamble'])
+                            || str_contains((string) ($current['question_text'] ?? ''), '<table')
+                            || !empty($current['question_image'])
+                            || ($curPlain !== '' && !$this->isSectionSubInstructionLine($curPlain) && !$this->isMatchingTableHeaderLine($curPlain))
+                        ) {
                             $flushCurrent();
                         } else {
                             $current = null;
@@ -669,6 +698,27 @@ class ExamDocxService
                 }
                 // Skip standalone trailing right-column distractor options like "F. Makmum Muwafiq"
                 if ($current && !empty($current['matching_right_text']) && preg_match('/^\(?[A-Za-z]\s*[\.\)]\s+\S+/u', $line)) {
+                    continue;
+                }
+                // Even if user omitted the "Keterangan Kunci Jawaban Menjodohkan:" heading, absorb bulleted matching key notes (e.g. "▪ 36 — C (Azan): ...") instead of creating a zombie question
+                if (preg_match('/^[▪•●\-\*]\s*\d{1,3}\s*(?:->|=>|→|—|–)\s*[A-Za-z]\b/u', $line)) {
+                    if ($current && (!empty($current['matching_right_text']) || empty($current['is_unnumbered_preamble']))) {
+                        $flushCurrent();
+                    }
+                    if ($lastMatchingQuestionRange === null && !empty($questions)) {
+                        $mStart = null;
+                        for ($qi = count($questions) - 1; $qi >= 0; $qi--) {
+                            if (($questions[$qi]['question_type'] ?? '') === 'matching') {
+                                $mStart = $qi;
+                            } elseif ($mStart !== null) {
+                                break;
+                            }
+                        }
+                        if ($mStart !== null) {
+                            $lastMatchingQuestionRange = [$mStart, count($questions) - 1];
+                        }
+                    }
+                    $this->applyMatchingKeyLine($line, $questions, $lastMatchingQuestionRange);
                     continue;
                 }
             }

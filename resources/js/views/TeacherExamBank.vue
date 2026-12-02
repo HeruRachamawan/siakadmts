@@ -5688,14 +5688,61 @@ const handleBulkPaste = (event) => {
       if (tag === 'ol' || tag === 'ul') {
         let idx = parseInt(node.getAttribute('start') || '1', 10) || 1;
         Array.from(node.children).forEach((li) => {
-          if (li.tagName && li.tagName.toLowerCase() === 'li') {
-            const t = cleanInline(li.textContent);
-            if (t) {
-              const prefix = tag === 'ol' && !/^\d+[\.\)]\s/.test(t) ? `${idx}. ` : '';
-              outputLines.push(`${prefix}${t}`);
-              idx++;
+          if (!li.tagName || li.tagName.toLowerCase() !== 'li') return;
+          const hasNestedBlock = Array.from(li.querySelectorAll('table, ol, ul')).length > 0;
+          if (!hasNestedBlock) {
+            const innerHtml = li.innerHTML || '';
+            if (/<br\s*\/?>|<\/(p|div|h[1-6])>/i.test(innerHtml)) {
+              const tmp = doc.createElement('div');
+              tmp.innerHTML = innerHtml
+                .replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<\/(p|div|h[1-6])>/gi, '\n');
+              const lines = (tmp.textContent || '')
+                .split('\n')
+                .map((s) => cleanInline(s))
+                .filter(Boolean);
+              if (lines.length > 0) {
+                const firstPrefix = tag === 'ol' && !/^\d+[\.\)]\s/.test(lines[0]) ? `${idx}. ` : '';
+                outputLines.push(`${firstPrefix}${lines[0]}`);
+                for (let k = 1; k < lines.length; k++) {
+                  outputLines.push(lines[k]);
+                }
+                idx++;
+              }
+            } else {
+              const t = cleanInline(li.textContent);
+              if (t) {
+                const prefix = tag === 'ol' && !/^\d+[\.\)]\s/.test(t) ? `${idx}. ` : '';
+                outputLines.push(`${prefix}${t}`);
+                idx++;
+              }
             }
+            return;
           }
+
+          // Preserve nested <table>, <ol>, <ul> inside <li> (e.g. numbered question wrapping a matching table or PG options)
+          let emittedFirst = false;
+          Array.from(li.childNodes).forEach((ch) => {
+            if (ch.nodeType === Node.TEXT_NODE) {
+              const t = cleanInline(ch.textContent);
+              if (t) {
+                const prefix = !emittedFirst && tag === 'ol' && !/^\d+[\.\)]\s/.test(t) ? `${idx}. ` : '';
+                outputLines.push(`${prefix}${t}`);
+                emittedFirst = true;
+              }
+            } else if (ch.nodeType === Node.ELEMENT_NODE) {
+              const beforeLen = outputLines.length;
+              walkNode(ch);
+              if (!emittedFirst && tag === 'ol' && outputLines.length > beforeLen) {
+                const firstLine = outputLines[beforeLen];
+                if (firstLine && !firstLine.startsWith('|') && !/^\d+[\.\)]\s/.test(firstLine)) {
+                  outputLines[beforeLen] = `${idx}. ${firstLine}`;
+                }
+                emittedFirst = true;
+              }
+            }
+          });
+          if (tag === 'ol') idx++;
         });
         return;
       }
