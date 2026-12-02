@@ -1108,11 +1108,22 @@
 
           <div class="p-5 overflow-y-auto flex-1 space-y-4 bg-slate-50/60">
             <template v-for="blk in importPreviewBlocks" :key="blk.key">
-              <!-- TABEL MENJODOHKAN -->
+              <!-- TABEL MENJODOHKAN (MODE PER-BARIS) -->
               <div v-if="blk.kind === 'matching_table'" class="bg-white rounded-xl border border-teal-200 shadow-2xs overflow-hidden">
-                <div class="px-4 py-2 bg-teal-50 border-b border-teal-200 flex items-center justify-between text-xs">
+                <div class="px-4 py-2 bg-teal-50 border-b border-teal-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span class="font-bold text-teal-900">🔗 Bagian Menjodohkan ({{ blk.items.length }} Soal)</span>
-                  <span class="text-[11px] text-teal-700">Terbaca sebagai Tabel 2 Kolom + Kolom Kunci</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] text-teal-700">1 Baris = 1 Nomor Soal</span>
+                    <button
+                      v-if="blk.items.length >= 2"
+                      type="button"
+                      @click="mergeMatchingPreviewToMatrix(blk.items)"
+                      class="px-2 py-0.5 rounded-md bg-white hover:bg-teal-100 text-teal-800 border border-teal-300 text-[11px] font-bold transition cursor-pointer"
+                      title="Gabungkan seluruh baris tabel ini menjadi 1 butir soal Menjodohkan (Mode Matriks)"
+                    >
+                      Gabung Jadi 1 Soal
+                    </button>
+                  </div>
                 </div>
                 <div v-if="blk.items[0]?.options?.stimulus" class="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200 text-xs text-slate-800 leading-relaxed">
                   <span class="text-[10px] font-bold uppercase tracking-wide text-amber-800 block mb-0.5">📖 Wacana / Bacaan Pengantar Tabel:</span>
@@ -1156,6 +1167,72 @@
                           >
                             <Trash2 class="w-3.5 h-3.5" />
                           </button>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- TABEL MENJODOHKAN (MODE MATRIKS: 1 SOAL = 1 TABEL) -->
+              <div v-else-if="blk.kind === 'matching_matrix'" class="bg-white rounded-xl border border-teal-200 shadow-2xs overflow-hidden">
+                <div class="px-4 py-2 bg-teal-50 border-b border-teal-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span class="font-bold text-teal-900">🔗 Soal No. {{ blk.q.question_number }} — Menjodohkan Matriks ({{ blk.q.options?.pairs?.length || 0 }} Pasangan)</span>
+                  <div class="flex items-center gap-2">
+                    <button
+                      v-if="(blk.q.options?.pairs?.length || 0) >= 2"
+                      type="button"
+                      @click="splitMatrixPreviewToSingle(blk.q)"
+                      class="px-2 py-0.5 rounded-md bg-white hover:bg-teal-100 text-teal-800 border border-teal-300 text-[11px] font-bold transition cursor-pointer"
+                      title="Pecah setiap baris menjadi nomor soal tersendiri"
+                    >
+                      Pecah Per Baris ({{ blk.q.options?.pairs?.length }})
+                    </button>
+                    <button
+                      type="button"
+                      @click="removePreviewQuestion(blk.q)"
+                      class="p-1 text-rose-500 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                      title="Hapus soal ini"
+                    >
+                      <Trash2 class="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div v-if="blk.q.question_text" class="px-4 py-2 bg-slate-50/70 border-b border-slate-100 text-xs text-slate-800">
+                  <div v-html="blk.q.question_text"></div>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-xs border-collapse">
+                    <thead>
+                      <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                        <th class="px-3 py-2 text-center w-10 font-bold border-r border-slate-200">#</th>
+                        <th class="px-3 py-2 text-left font-bold border-r border-slate-200">Kolom A (Pernyataan)</th>
+                        <th class="px-3 py-2 text-center w-20 font-bold border-r border-slate-200">Kunci</th>
+                        <th class="px-3 py-2 text-left font-bold">Kolom B (Istilah / Pasangan)</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr v-for="(pair, pIdx) in (blk.q.options?.pairs || [])" :key="'pmx-' + blk.q.question_number + '-' + pIdx" class="hover:bg-slate-50/70">
+                        <td class="px-3 py-2 text-center font-bold text-slate-700 border-r border-slate-100">{{ pIdx + 1 }}.</td>
+                        <td class="px-3 py-2 text-slate-800 border-r border-slate-100">{{ pair.left || '-' }}</td>
+                        <td class="px-3 py-2 text-center border-r border-slate-100">
+                          <select
+                            v-model="pair.key"
+                            @change="syncPreviewMatrixKey(blk.q)"
+                            class="form-select py-0.5 px-1 text-xs font-bold text-emerald-700 bg-emerald-50 border-emerald-200 w-14 text-center"
+                          >
+                            <option
+                              v-for="(_, oIdx) in (blk.q.options?.pairs || [])"
+                              :key="oIdx"
+                              :value="String.fromCharCode(65 + oIdx)"
+                            >
+                              {{ String.fromCharCode(65 + oIdx) }}
+                            </option>
+                          </select>
+                        </td>
+                        <td class="px-3 py-2 text-slate-700">
+                          <span class="font-bold text-slate-900">{{ String.fromCharCode(65 + pIdx) }}.</span>
+                          {{ pair.right || '-' }}
                         </td>
                       </tr>
                     </tbody>
@@ -3424,7 +3501,13 @@ const importPreviewBlocks = computed(() => {
   let activeTable = null;
 
   importPreviewQuestions.value.forEach((q, idx) => {
-    if (q.question_type === 'matching' || q.question_type === 'true_false') {
+    if (q.question_type === 'matching' && q.options?.mode === 'matrix') {
+      if (activeTable) {
+        blocks.push(activeTable);
+        activeTable = null;
+      }
+      blocks.push({ kind: 'matching_matrix', key: `matching-matrix-${q.question_number}-${idx}`, q });
+    } else if (q.question_type === 'matching' || q.question_type === 'true_false') {
       const kind = q.question_type === 'matching' ? 'matching_table' : 'tf_table';
       if (activeTable && activeTable.kind === kind) {
         activeTable.items.push(q);
@@ -3499,6 +3582,87 @@ const removePreviewQuestion = (targetQ) => {
     q.question_number = idx + 1;
   });
   importPreviewQuestions.value = filtered;
+};
+
+const syncPreviewMatrixKey = (q) => {
+  if (q?.options?.pairs) {
+    q.correct_answer = q.options.pairs
+      .map((p, idx) => `${idx + 1}-${String(p.key || String.fromCharCode(65 + idx)).trim().toUpperCase()}`)
+      .join(', ');
+  }
+};
+
+const mergeMatchingPreviewToMatrix = (items) => {
+  if (!Array.isArray(items) || items.length < 2) return;
+  const firstItem = items[0];
+  const firstIdx = importPreviewQuestions.value.indexOf(firstItem);
+  if (firstIdx === -1) return;
+
+  const stripHtmlText = (html) => {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = String(html || '');
+    return (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+  };
+
+  const pairs = items.map((item, idx) => ({
+    left: stripHtmlText(item.question_text),
+    right: String(item.options?.right_text || '').trim(),
+    key: String(item.correct_answer || item.options?.key || String.fromCharCode(65 + idx)).trim().toUpperCase().slice(0, 1) || String.fromCharCode(65 + idx),
+  }));
+
+  const merged = {
+    question_number: firstItem.question_number,
+    question_type: 'matching',
+    question_text: firstItem.options?.stimulus || '<p>Pasangkan pernyataan di Kolom A dengan jawaban yang sesuai di Kolom B!</p>',
+    question_image: firstItem.question_image || null,
+    options: { mode: 'matrix', pairs },
+    correct_answer: pairs.map((p, i) => `${i + 1}-${p.key}`).join(', '),
+    score_weight: firstItem.score_weight || 3.0,
+    material: firstItem.material || null,
+    indicator: firstItem.indicator || null,
+    cognitive_level: firstItem.cognitive_level || 'L2',
+    difficulty_level: firstItem.difficulty_level || 'sedang',
+  };
+
+  const next = importPreviewQuestions.value.filter(q => !items.includes(q));
+  next.splice(firstIdx, 0, merged);
+  next.forEach((q, idx) => { q.question_number = idx + 1; });
+  importPreviewQuestions.value = next;
+};
+
+const splitMatrixPreviewToSingle = (q) => {
+  const pairs = q?.options?.pairs;
+  if (!Array.isArray(pairs) || pairs.length === 0) return;
+  const qIdx = importPreviewQuestions.value.indexOf(q);
+  if (qIdx === -1) return;
+
+  const singles = pairs.map((p, idx) => {
+    const ansKey = String(p.key || String.fromCharCode(65 + idx)).trim().toUpperCase().slice(0, 1) || String.fromCharCode(65 + idx);
+    const leftClean = String(p.left || '').trim();
+    return {
+      question_number: q.question_number + idx,
+      question_type: 'matching',
+      question_text: leftClean ? `<p>${leftClean}</p>` : '<p>-</p>',
+      question_image: idx === 0 ? (q.question_image || null) : null,
+      options: {
+        mode: 'single',
+        right_text: String(p.right || '').trim(),
+        key: ansKey,
+        ...(idx === 0 && q.question_text ? { stimulus: q.question_text } : {}),
+      },
+      correct_answer: ansKey,
+      score_weight: q.score_weight || 3.0,
+      material: q.material || null,
+      indicator: q.indicator || null,
+      cognitive_level: q.cognitive_level || 'L2',
+      difficulty_level: q.difficulty_level || 'sedang',
+    };
+  });
+
+  const next = [...importPreviewQuestions.value];
+  next.splice(qIdx, 1, ...singles);
+  next.forEach((item, idx) => { item.question_number = idx + 1; });
+  importPreviewQuestions.value = next;
 };
 
 // Fullscreen Studio Workspace

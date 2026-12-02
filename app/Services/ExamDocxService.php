@@ -222,7 +222,10 @@ class ExamDocxService
             if (empty($pendingPipeRows)) {
                 return;
             }
-            if (count($pendingPipeRows) >= 2) {
+            $isSingleMatchingPipe = count($pendingPipeRows) === 1
+                && count($pendingPipeRows[0]) >= 2
+                && preg_match('/^[A-Za-z][\.\)]\s+/', trim($pendingPipeRows[0][count($pendingPipeRows[0]) - 1]['text'] ?? ''));
+            if (count($pendingPipeRows) >= 2 || $isSingleMatchingPipe) {
                 $blocks[] = [
                     'kind' => 'table_rows',
                     'rows' => $pendingPipeRows,
@@ -304,54 +307,40 @@ class ExamDocxService
         for ($idx = 0; $idx < count($blocks); $idx++) {
             $block = $blocks[$idx];
             if (($block['kind'] ?? '') === 'structured_table') {
-                $pendingStimulus = null;
-                if ($current && !empty($current['is_unnumbered_preamble'])) {
-                    $pendingStimulus = trim((string) ($current['question_text'] ?? ''));
-                    $current = null;
-                } else {
-                    $flushCurrent();
-                }
-
-                $inQuestionsArea = true;
-                $currentType = $block['table_type'] ?? $currentType;
-                $lastTarget = null;
-                $tblItems = $block['items'] ?? [];
-                if ($pendingStimulus !== null && $pendingStimulus !== '' && !empty($tblItems)) {
-                    $tblItems[0]['stimulus'] = $pendingStimulus;
-                }
-                foreach ($tblItems as $tblItem) {
-                    $questions[] = $this->finalizeQuestionItem($tblItem);
-                }
+                $this->consumeStructuredTableBlock(
+                    $block['table_type'] ?? $currentType,
+                    $block['items'] ?? [],
+                    $block['raw_rows'] ?? [],
+                    $current,
+                    $questions,
+                    $inQuestionsArea,
+                    $currentType,
+                    $lastTarget,
+                    $flushCurrent
+                );
                 continue;
             }
 
             if (($block['kind'] ?? '') === 'table_rows') {
                 $rawRows = $block['rows'] ?? [];
-                if (!empty($block['from_plain_text'])) {
-                    $plainTableMeta = $this->classifyStructuredTable($rawRows);
-                    if ($plainTableMeta !== null) {
-                        $tblItems = $plainTableMeta['type'] === 'matching'
-                            ? $this->parseMatchingTableRows($rawRows, $plainTableMeta)
-                            : $this->parseTrueFalseTableRows($rawRows, $plainTableMeta);
-                        if (!empty($tblItems)) {
-                            $pendingStimulus = null;
-                            if ($current && !empty($current['is_unnumbered_preamble'])) {
-                                $pendingStimulus = trim((string) ($current['question_text'] ?? ''));
-                                $current = null;
-                            } else {
-                                $flushCurrent();
-                            }
-                            $inQuestionsArea = true;
-                            $currentType = $plainTableMeta['type'];
-                            $lastTarget = null;
-                            if ($pendingStimulus !== null && $pendingStimulus !== '') {
-                                $tblItems[0]['stimulus'] = $pendingStimulus;
-                            }
-                            foreach ($tblItems as $tblItem) {
-                                $questions[] = $this->finalizeQuestionItem($tblItem);
-                            }
-                            continue;
-                        }
+                $plainTableMeta = $this->classifyStructuredTable($rawRows, $currentType);
+                if ($plainTableMeta !== null) {
+                    $tblItems = $plainTableMeta['type'] === 'matching'
+                        ? $this->parseMatchingTableRows($rawRows, $plainTableMeta)
+                        : $this->parseTrueFalseTableRows($rawRows, $plainTableMeta);
+                    if (!empty($tblItems)) {
+                        $this->consumeStructuredTableBlock(
+                            $plainTableMeta['type'],
+                            $tblItems,
+                            $rawRows,
+                            $current,
+                            $questions,
+                            $inQuestionsArea,
+                            $currentType,
+                            $lastTarget,
+                            $flushCurrent
+                        );
+                        continue;
                     }
                 }
                 if ($this->looksLikeArabicVocabularyTable($rawRows) || (in_array($currentType, ['short_answer', 'essay'], true) && (!$current || !empty($current['is_unnumbered_preamble'])))) {
@@ -625,6 +614,106 @@ class ExamDocxService
         ];
     }
 
+    private function consumeStructuredTableBlock(
+        string $tableType,
+        array $tblItems,
+        array $rawRows,
+        ?array &$current,
+        array &$questions,
+        bool &$inQuestionsArea,
+        string &$currentType,
+        ?string &$lastTarget,
+        callable $flushCurrent
+    ): void {
+        $pendingStimulus = null;
+        $hasNumberedParent = $current && empty($current['is_unnumbered_preamble']);
+        $firstTblNum = intval($tblItems[0]['question_number'] ?? 0);
+        $continuesParentSequence = $hasNumberedParent
+            && count($tblItems) > 1
+            && $firstTblNum > 0
+            && $firstTblNum === (intval($current['question_number'] ?? 0) + 1);
+
+        if ($hasNumberedParent && $tableType === 'matching' && !empty($tblItems) && !$continuesParentSequence) {
+            if (count($tblItems) === 1) {
+                $rowItem = $tblItems[0];
+                $parentPlain = trim(strip_tags((string) ($current['question_text'] ?? '')));
+                $rowPlain = trim(strip_tags((string) ($rowItem['question_text'] ?? '')));
+
+                $current['question_type'] = 'matching';
+                $current['matching_right_text'] = $rowItem['matching_right_text'] ?? '';
+                $current['correct_answer'] = $rowItem['correct_answer'] ?? 'A';
+                $current['score_weight'] = self::DEFAULT_WEIGHTS['matching'] ?? 3.00;
+                if (empty($current['question_image']) && !empty($rowItem['question_image'])) {
+                    $current['question_image'] = $rowItem['question_image'];
+                }
+
+                if ($rowPlain !== '') {
+                    if ($parentPlain === '' || preg_match('/^(?:pasangkan|jodohkan|cocokkan|tarik\s+garis|tentukan\s+pasangan)/iu', $parentPlain)) {
+                        if ($parentPlain !== '' && count($questions) === 0) {
+                            $current['stimulus'] = trim((string) ($current['question_text'] ?? ''));
+                        }
+                        $current['question_text'] = $rowItem['question_text'];
+                    } else {
+                        $current['question_text'] = trim((string) ($current['question_text'] ?? '')) . $rowItem['question_text'];
+                    }
+                }
+
+                $questions[] = $this->finalizeQuestionItem($current);
+                $current = null;
+                $inQuestionsArea = true;
+                $currentType = 'matching';
+                $lastTarget = null;
+                return;
+            }
+
+            // Multiple rows under one numbered question -> merge into 1 matrix-mode matching question
+            $pairs = [];
+            $keyTokens = [];
+            foreach ($tblItems as $pIdx => $rowItem) {
+                $leftPlain = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) ($rowItem['question_text'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+                $rightPlain = trim((string) ($rowItem['matching_right_text'] ?? ''));
+                $ansKey = strtoupper(substr(trim((string) ($rowItem['correct_answer'] ?? chr(65 + $pIdx))), 0, 1)) ?: chr(65 + $pIdx);
+                $pairs[] = [
+                    'left' => $leftPlain,
+                    'right' => $rightPlain,
+                    'key' => $ansKey,
+                ];
+                $keyTokens[] = ($pIdx + 1) . '-' . $ansKey;
+            }
+
+            $current['question_type'] = 'matching';
+            $current['options'] = [
+                'mode' => 'matrix',
+                'pairs' => $pairs,
+            ];
+            $current['correct_answer'] = implode(', ', $keyTokens);
+            $current['score_weight'] = self::DEFAULT_WEIGHTS['matching'] ?? 3.00;
+            $questions[] = $this->finalizeQuestionItem($current);
+            $current = null;
+            $inQuestionsArea = true;
+            $currentType = 'matching';
+            $lastTarget = null;
+            return;
+        }
+
+        if ($current && !empty($current['is_unnumbered_preamble'])) {
+            $pendingStimulus = trim((string) ($current['question_text'] ?? ''));
+            $current = null;
+        } else {
+            $flushCurrent();
+        }
+
+        $inQuestionsArea = true;
+        $currentType = $tableType;
+        $lastTarget = null;
+        if ($pendingStimulus !== null && $pendingStimulus !== '' && !empty($tblItems)) {
+            $tblItems[0]['stimulus'] = $pendingStimulus;
+        }
+        foreach ($tblItems as $tblItem) {
+            $questions[] = $this->finalizeQuestionItem($tblItem);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // DOCX XML Building Helpers
     // -------------------------------------------------------------------------
@@ -797,7 +886,21 @@ class ExamDocxService
         }
 
         if ($typeKey === 'matching') {
-            $xml .= $this->buildMatchingTableXml($questions, $mediaFiles, $nextRelNum);
+            $singleQuestions = $questions->filter(function ($q) {
+                $opts = is_array($q->options) ? $q->options : (json_decode((string) $q->options, true) ?: []);
+                return ($opts['mode'] ?? 'single') !== 'matrix' && empty($opts['pairs']);
+            })->values();
+            $matrixQuestions = $questions->filter(function ($q) {
+                $opts = is_array($q->options) ? $q->options : (json_decode((string) $q->options, true) ?: []);
+                return ($opts['mode'] ?? '') === 'matrix' || !empty($opts['pairs']);
+            })->values();
+
+            if ($singleQuestions->isNotEmpty()) {
+                $xml .= $this->buildMatchingTableXml($singleQuestions, $mediaFiles, $nextRelNum);
+            }
+            foreach ($matrixQuestions as $mq) {
+                $xml .= $this->buildMatrixMatchingBlockXml($mq, $mediaFiles, $nextRelNum);
+            }
             foreach ($questions as $q) {
                 $parts = [];
                 if (!empty($q->material)) $parts[] = 'Materi: ' . $q->material;
@@ -919,6 +1022,41 @@ class ExamDocxService
         }
 
         return $this->buildBorderedWordTableXml($colWidths, ['No', 'Kolom A (Pernyataan)', 'Jawaban', 'Kolom B (Pilihan Pasangan)'], $rowsXml);
+    }
+
+    private function buildMatrixMatchingBlockXml($q, array &$mediaFiles, int &$nextRelNum): string
+    {
+        $opts = is_array($q->options) ? $q->options : (json_decode((string) $q->options, true) ?: []);
+        $pairs = $opts['pairs'] ?? [];
+        $paragraphs = $this->splitHtmlIntoParagraphFragments($q->question_text ?: 'Pasangkan pernyataan berikut dengan tepat!');
+        $xml = '';
+        foreach ($paragraphs as $idx => $frag) {
+            $prefix = $idx === 0
+                ? '<w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">' . $this->xmlEsc($q->question_number . '. ') . '</w:t></w:r>'
+                : '';
+            $xml .= '<w:p><w:pPr><w:spacing w:before="80" w:after="40"/></w:pPr>' . $prefix . $this->htmlFragmentToWordRuns($frag) . '</w:p>';
+        }
+        if (!empty($q->question_image)) {
+            $imgXml = $this->tryBuildQuestionImageXml($q->question_image, $mediaFiles, $nextRelNum);
+            if ($imgXml !== '') $xml .= $imgXml;
+        }
+        if (!empty($pairs)) {
+            $colWidths = [800, 4100, 1180, 4000];
+            $rowsXml = [];
+            foreach ($pairs as $pIdx => $pair) {
+                $letter = chr(65 + $pIdx);
+                $ansKey = strtoupper(trim((string) ($pair['key'] ?? $letter)));
+                $rightText = trim((string) ($pair['right'] ?? ''));
+                $rowsXml[] = '<w:tr>'
+                    . '<w:tc><w:tcPr><w:tcW w:w="' . $colWidths[0] . '" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t>' . $this->xmlEsc(($pIdx + 1) . '.') . '</w:t></w:r></w:p></w:tc>'
+                    . '<w:tc><w:tcPr><w:tcW w:w="' . $colWidths[1] . '" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="20" w:after="20"/></w:pPr>' . $this->htmlFragmentToWordRuns(e((string) ($pair['left'] ?? ''))) . '</w:p></w:tc>'
+                    . '<w:tc><w:tcPr><w:tcW w:w="' . $colWidths[2] . '" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="22"/><w:color w:val="059669"/></w:rPr><w:t>' . $this->xmlEsc($ansKey) . '</w:t></w:r></w:p></w:tc>'
+                    . '<w:tc><w:tcPr><w:tcW w:w="' . $colWidths[3] . '" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="20" w:after="20"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">' . $this->xmlEsc("{$letter}. ") . '</w:t></w:r>' . $this->htmlFragmentToWordRuns(e($rightText)) . '</w:p></w:tc>'
+                    . '</w:tr>';
+            }
+            $xml .= $this->buildBorderedWordTableXml($colWidths, ['No', 'Kolom A (Pernyataan)', 'Jawaban', 'Kolom B (Istilah / Pilihan)'], $rowsXml);
+        }
+        return $xml;
     }
 
     private function tryBuildQuestionImageXml(string $questionImage, array &$mediaFiles, int &$nextRelNum): string
@@ -1430,6 +1568,7 @@ class ExamDocxService
                     'kind' => 'structured_table',
                     'table_type' => $tableMeta['type'],
                     'items' => $items,
+                    'raw_rows' => $rawRows,
                 ]];
             }
         }
@@ -1646,9 +1785,9 @@ class ExamDocxService
         return $items;
     }
 
-    private function classifyStructuredTable(array $rawRows): ?array
+    private function classifyStructuredTable(array $rawRows, ?string $currentType = null): ?array
     {
-        if (count($rawRows) < 2) {
+        if (empty($rawRows)) {
             return null;
         }
 
@@ -1656,95 +1795,101 @@ class ExamDocxService
         $normHeader = array_map(fn($c) => strtolower(trim(preg_replace('/\s+/', ' ', $c['text']))), $header);
         $joinedHeader = implode(' | ', $normHeader);
 
-        // 1. Matching Table (e.g. "KOLOM A | JAWABAN | KOLOM B", "NO. | PERNYATAAN | KUNCI JAWABAN | PILIHAN", or "... | ISTILAH")
-        $hasTrueFalseWords = str_contains($joinedHeader, 'benar') || str_contains($joinedHeader, 'salah');
-        $hasMatchingHeader = str_contains($joinedHeader, 'kolom b')
-            || str_contains($joinedHeader, 'pasangan')
-            || (str_contains($joinedHeader, 'pilihan') && !$hasTrueFalseWords)
-            || (str_contains($joinedHeader, 'istilah') && !$hasTrueFalseWords && count($header) >= 3)
-            || (str_contains($joinedHeader, 'kolom a') && count($header) >= 2);
+        if (count($rawRows) >= 2) {
+            // 1. Matching Table (e.g. "KOLOM A | JAWABAN | KOLOM B", "NO. | PERNYATAAN | KUNCI JAWABAN | PILIHAN", or "... | ISTILAH")
+            $hasTrueFalseWords = str_contains($joinedHeader, 'benar') || str_contains($joinedHeader, 'salah');
+            $hasMatchingHeader = str_contains($joinedHeader, 'kolom b')
+                || str_contains($joinedHeader, 'pasangan')
+                || (str_contains($joinedHeader, 'pilihan') && !$hasTrueFalseWords)
+                || (str_contains($joinedHeader, 'istilah') && !$hasTrueFalseWords && count($header) >= 3)
+                || (str_contains($joinedHeader, 'kolom a') && count($header) >= 2);
 
-        if ($hasMatchingHeader) {
-            $noIdx = null;
-            $leftIdx = null;
-            $ansIdx = null;
-            $rightIdx = null;
-            $istilahIdx = null;
-            foreach ($normHeader as $i => $h) {
-                if ($h === 'no' || $h === 'no.' || $h === 'nomor') $noIdx = $i;
-                elseif (str_contains($h, 'kolom a') || str_contains($h, 'pernyataan') || str_contains($h, 'soal')) $leftIdx = $i;
-                elseif ($h === 'jawaban' || $h === 'kunci' || $h === 'jwb' || str_contains($h, 'kunci')) $ansIdx = $i;
-                elseif (str_contains($h, 'kolom b') || str_contains($h, 'pasangan') || str_contains($h, 'pilihan') || str_contains($h, 'opsi')) $rightIdx = $i;
-                elseif (str_contains($h, 'istilah')) $istilahIdx = $i;
-            }
-            if ($istilahIdx !== null) {
-                if ($leftIdx !== null && $rightIdx === null) {
-                    $rightIdx = $istilahIdx;
-                } elseif ($leftIdx === null) {
-                    $leftIdx = $istilahIdx;
+            if ($hasMatchingHeader) {
+                $noIdx = null;
+                $leftIdx = null;
+                $ansIdx = null;
+                $rightIdx = null;
+                $istilahIdx = null;
+                foreach ($normHeader as $i => $h) {
+                    if ($h === 'no' || $h === 'no.' || $h === 'nomor') $noIdx = $i;
+                    elseif (str_contains($h, 'kolom a') || str_contains($h, 'pernyataan') || str_contains($h, 'soal')) $leftIdx = $i;
+                    elseif ($h === 'jawaban' || $h === 'kunci' || $h === 'jwb' || str_contains($h, 'kunci')) $ansIdx = $i;
+                    elseif (str_contains($h, 'kolom b') || str_contains($h, 'pasangan') || str_contains($h, 'pilihan') || str_contains($h, 'opsi')) $rightIdx = $i;
+                    elseif (str_contains($h, 'istilah')) $istilahIdx = $i;
+                }
+                if ($istilahIdx !== null) {
+                    if ($leftIdx !== null && $rightIdx === null) {
+                        $rightIdx = $istilahIdx;
+                    } elseif ($leftIdx === null) {
+                        $leftIdx = $istilahIdx;
+                    }
+                }
+                if ($leftIdx !== null && $rightIdx !== null) {
+                    return [
+                        'type' => 'matching',
+                        'has_header' => true,
+                        'no_idx' => $noIdx,
+                        'left_idx' => $leftIdx,
+                        'ans_idx' => $ansIdx,
+                        'right_idx' => $rightIdx,
+                    ];
                 }
             }
-            if ($leftIdx !== null && $rightIdx !== null) {
+
+            // 2. True / False Table (e.g. "No | Pernyataan | B | S" or "No | Pernyataan | Benar | Salah")
+            $bIdx = null;
+            $sIdx = null;
+            $tfAnsIdx = null;
+            $tfNoIdx = null;
+            $tfStmtIdx = null;
+            foreach ($normHeader as $i => $h) {
+                if ($h === 'no' || $h === 'no.' || $h === 'nomor') $tfNoIdx = $i;
+                elseif (str_contains($h, 'pernyataan') || str_contains($h, 'soal') || str_contains($h, 'kalimat')) $tfStmtIdx = $i;
+                elseif ($h === 'b' || $h === 'benar') $bIdx = $i;
+                elseif ($h === 's' || $h === 'salah') $sIdx = $i;
+                elseif ($h === 'jawaban' || $h === 'kunci' || str_contains($h, 'b/s') || str_contains($h, 'benar/salah')) $tfAnsIdx = $i;
+            }
+            if ($tfStmtIdx !== null && (($bIdx !== null && $sIdx !== null) || $tfAnsIdx !== null)) {
                 return [
-                    'type' => 'matching',
+                    'type' => 'true_false',
                     'has_header' => true,
-                    'no_idx' => $noIdx,
-                    'left_idx' => $leftIdx,
-                    'ans_idx' => $ansIdx,
-                    'right_idx' => $rightIdx,
+                    'no_idx' => $tfNoIdx,
+                    'stmt_idx' => $tfStmtIdx,
+                    'b_idx' => $bIdx,
+                    's_idx' => $sIdx,
+                    'ans_idx' => $tfAnsIdx,
                 ];
             }
         }
 
-        // 2. True / False Table (e.g. "No | Pernyataan | B | S" or "No | Pernyataan | Benar | Salah")
-        $bIdx = null;
-        $sIdx = null;
-        $tfAnsIdx = null;
-        $tfNoIdx = null;
-        $tfStmtIdx = null;
-        foreach ($normHeader as $i => $h) {
-            if ($h === 'no' || $h === 'no.' || $h === 'nomor') $tfNoIdx = $i;
-            elseif (str_contains($h, 'pernyataan') || str_contains($h, 'soal') || str_contains($h, 'kalimat')) $tfStmtIdx = $i;
-            elseif ($h === 'b' || $h === 'benar') $bIdx = $i;
-            elseif ($h === 's' || $h === 'salah') $sIdx = $i;
-            elseif ($h === 'jawaban' || $h === 'kunci' || str_contains($h, 'b/s') || str_contains($h, 'benar/salah')) $tfAnsIdx = $i;
-        }
-        if ($tfStmtIdx !== null && (($bIdx !== null && $sIdx !== null) || $tfAnsIdx !== null)) {
-            return [
-                'type' => 'true_false',
-                'has_header' => true,
-                'no_idx' => $tfNoIdx,
-                'stmt_idx' => $tfStmtIdx,
-                'b_idx' => $bIdx,
-                's_idx' => $sIdx,
-                'ans_idx' => $tfAnsIdx,
-            ];
-        }
-
-        // 3. Headerless (or custom-header) 3 or 4-col Matching table detection via row pattern (Left numbered + Right "A. ...")
+        // 3. Headerless (or custom-header / per-question 1-row) 2-to-4-col Matching table detection
         $colCount = count($header);
-        if ($colCount >= 3 && $colCount <= 4) {
+        if ($colCount >= 2 && $colCount <= 4) {
             $matchVotes = 0;
+            $singleRowFallback = false;
             foreach ($rawRows as $r) {
                 if (count($r) !== $colCount) continue;
                 $lastText = trim($r[$colCount - 1]['text']);
-                $hasNumLeft = preg_match('/^\d{1,3}(?:\.|$)/', trim($r[0]['text'])) || preg_match('/^\d{1,3}(?:\.|$)/', trim($r[1]['text']));
-                if ($hasNumLeft && preg_match('/^[A-Za-z][\.\)]\s+/', $lastText)) {
+                $hasNumLeft = preg_match('/^\d{1,3}(?:\.|$)/', trim($r[0]['text'])) || ($colCount >= 3 && preg_match('/^\d{1,3}(?:\.|$)/', trim($r[1]['text'])));
+                $hasOptRight = (bool) preg_match('/^[A-Za-z][\.\)]\s+/', $lastText);
+                if ($hasNumLeft && $hasOptRight) {
                     $matchVotes++;
+                } elseif ($currentType === 'matching' && $hasOptRight && trim($r[0]['text']) !== '') {
+                    $singleRowFallback = true;
                 }
             }
-            if ($matchVotes >= 2) {
+            if ($matchVotes >= 2 || ($currentType === 'matching' && ($matchVotes >= 1 || $singleRowFallback))) {
                 $row0First = trim($header[0]['text'] ?? '');
                 $row0Last = trim($header[$colCount - 1]['text'] ?? '');
                 $row0LooksLikeData = preg_match('/^\d{1,3}(?:\.|$)/', $row0First) || preg_match('/^[A-Za-z][\.\)]\s+/', $row0Last);
-                $row0HasHeaderLabel = !$row0LooksLikeData && preg_match('/\b(no|nomor|pernyataan|soal|kunci|jawaban|pilihan|pasangan|istilah|kolom|opsi)\b/i', $joinedHeader);
+                $row0HasHeaderLabel = count($rawRows) >= 2 && !$row0LooksLikeData && preg_match('/\b(no|nomor|pernyataan|soal|kunci|jawaban|pilihan|pasangan|istilah|kolom|opsi)\b/i', $joinedHeader);
 
                 return [
                     'type' => 'matching',
                     'has_header' => (bool) $row0HasHeaderLabel,
                     'no_idx' => $colCount === 4 ? 0 : null,
                     'left_idx' => $colCount === 4 ? 1 : 0,
-                    'ans_idx' => $colCount === 4 ? 2 : 1,
+                    'ans_idx' => $colCount === 4 ? 2 : ($colCount === 3 ? 1 : null),
                     'right_idx' => $colCount - 1,
                 ];
             }
@@ -2372,15 +2517,32 @@ class ExamDocxService
             if ($stimulus) $opts['stimulus'] = $stimulus;
             $item['options'] = $opts;
         } elseif ($type === 'matching') {
-            $ans = strtoupper(substr(trim((string) ($item['correct_answer'] ?? 'A')), 0, 1)) ?: 'A';
-            $item['correct_answer'] = $ans;
-            $opts = [
-                'mode' => 'single',
-                'right_text' => $item['matching_right_text'] ?? '',
-                'key' => $ans,
-            ];
-            if ($stimulus) $opts['stimulus'] = $stimulus;
-            $item['options'] = $opts;
+            $existingOpts = is_array($item['options']) ? $item['options'] : [];
+            if (($existingOpts['mode'] ?? '') === 'matrix' && !empty($existingOpts['pairs'])) {
+                $pairs = array_values($existingOpts['pairs']);
+                $keyTokens = [];
+                foreach ($pairs as $pIdx => $pair) {
+                    $k = strtoupper(substr(trim((string) ($pair['key'] ?? chr(65 + $pIdx))), 0, 1)) ?: chr(65 + $pIdx);
+                    $keyTokens[] = ($pIdx + 1) . '-' . $k;
+                }
+                $item['correct_answer'] = $item['correct_answer'] ?: implode(', ', $keyTokens);
+                $opts = [
+                    'mode' => 'matrix',
+                    'pairs' => $pairs,
+                ];
+                if ($stimulus) $opts['stimulus'] = $stimulus;
+                $item['options'] = $opts;
+            } else {
+                $ans = strtoupper(substr(trim((string) ($item['correct_answer'] ?? 'A')), 0, 1)) ?: 'A';
+                $item['correct_answer'] = $ans;
+                $opts = [
+                    'mode' => 'single',
+                    'right_text' => $item['matching_right_text'] ?? ($existingOpts['right_text'] ?? ''),
+                    'key' => $ans,
+                ];
+                if ($stimulus) $opts['stimulus'] = $stimulus;
+                $item['options'] = $opts;
+            }
         } elseif (in_array($type, ['pg', 'pg_complex'], true)) {
             $opts = is_array($item['options']) ? $item['options'] : [];
             if (isset($opts['E']) && trim((string) $opts['E']) === '') {

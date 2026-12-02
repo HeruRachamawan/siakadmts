@@ -1167,7 +1167,7 @@
                         <div class="q-text">{!! render_exam_question_html($q->question_text) !!}</div>
 
                         @if ($q->question_image)
-                            <img src="{{ asset('storage/' . str_replace('exam-questions/', '', $q->question_image)) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
+                            <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
                         @endif
 
                         @php
@@ -1350,7 +1350,7 @@
                         <div class="q-text">{!! render_exam_question_html($q->question_text) !!}</div>
 
                         @if ($q->question_image)
-                            <img src="{{ asset('storage/' . str_replace('exam-questions/', '', $q->question_image)) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
+                            <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
                         @endif
 
                         @php
