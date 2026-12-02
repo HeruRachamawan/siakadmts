@@ -236,35 +236,39 @@ class ExamDocxService
         $lines = explode("\n", $normalized);
         $blocks = [];
         $pendingPipeRows = [];
+        $pendingTabRows = [];
 
-        $flushPipeTable = function () use (&$pendingPipeRows, &$blocks) {
-            if (empty($pendingPipeRows)) {
+        $flushBufferedTable = function (array &$rows, string $fallbackJoin) use (&$blocks) {
+            if (empty($rows)) {
                 return;
             }
-            $isSingleMatchingPipe = count($pendingPipeRows) === 1
-                && count($pendingPipeRows[0]) >= 2
-                && preg_match('/^[A-Za-z][\.\)]\s+/', trim($pendingPipeRows[0][count($pendingPipeRows[0]) - 1]['text'] ?? ''));
-            if (count($pendingPipeRows) >= 2 || $isSingleMatchingPipe) {
+            $isSingleMatchingRow = count($rows) === 1
+                && count($rows[0]) >= 2
+                && preg_match('/^[A-Za-z][\.\)]\s+/', trim($rows[0][count($rows[0]) - 1]['text'] ?? ''));
+            if (count($rows) >= 2 || $isSingleMatchingRow) {
                 $blocks[] = [
                     'kind' => 'table_rows',
-                    'rows' => $pendingPipeRows,
+                    'rows' => $rows,
                     'from_plain_text' => true,
                 ];
             } else {
-                $singleText = implode(' | ', array_map(fn($c) => $c['text'], $pendingPipeRows[0]));
+                $singleText = trim(implode($fallbackJoin, array_map(fn($c) => $c['text'], $rows[0])));
                 $blocks[] = [
                     'kind' => 'paragraph',
                     'text' => $singleText,
-                    'html' => e($singleText),
+                    'html' => $singleText !== '' ? e($singleText) : '',
                     'image' => null,
                 ];
             }
-            $pendingPipeRows = [];
+            $rows = [];
         };
 
         foreach ($lines as $line) {
-            $clean = trim(preg_replace('/[\x{00A0}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', ' ', $line));
+            $noBidi = preg_replace('/[\x{00A0}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', ' ', $line);
+            $clean = trim($noBidi);
+
             if (preg_match('/^\|(.+)\|$/u', $clean, $pm)) {
+                $flushBufferedTable($pendingTabRows, ' ');
                 // Skip Markdown divider rows like |---|---|
                 if (preg_match('/^[\|\s:\-]+$/u', $clean)) {
                     continue;
@@ -285,7 +289,34 @@ class ExamDocxService
                 continue;
             }
 
-            $flushPipeTable();
+            // Tab-separated table rows copied directly from Microsoft Word / Google Docs / Excel
+            $tabEdgeClean = trim($noBidi, " \r\n");
+            if (str_contains($tabEdgeClean, "\t")) {
+                $rawTabCells = explode("\t", $tabEdgeClean);
+                $firstTabText = trim($rawTabCells[0] ?? '');
+                $secondTabText = trim($rawTabCells[1] ?? '');
+                $isPgOptionTabRow = preg_match('/^\(?[A-Ea-e]\s*[\.\)]\s+/u', $firstTabText)
+                    && preg_match('/^\(?[B-Eb-e]\s*[\.\)]\s+/u', $secondTabText);
+                $hasAnyTabContent = count(array_filter($rawTabCells, fn($c) => trim($c) !== '')) >= 1;
+
+                if (count($rawTabCells) >= 2 && $hasAnyTabContent && !$isPgOptionTabRow) {
+                    $flushBufferedTable($pendingPipeRows, ' | ');
+                    $rowCells = [];
+                    foreach ($rawTabCells as $cellStr) {
+                        $cText = trim($cellStr);
+                        $rowCells[] = [
+                            'text' => $cText,
+                            'html' => $cText !== '' ? '<p>' . e($cText) . '</p>' : '',
+                            'image' => null,
+                        ];
+                    }
+                    $pendingTabRows[] = $rowCells;
+                    continue;
+                }
+            }
+
+            $flushBufferedTable($pendingPipeRows, ' | ');
+            $flushBufferedTable($pendingTabRows, ' ');
             $blocks[] = [
                 'kind' => 'paragraph',
                 'text' => $clean,
@@ -294,7 +325,8 @@ class ExamDocxService
             ];
         }
 
-        $flushPipeTable();
+        $flushBufferedTable($pendingPipeRows, ' | ');
+        $flushBufferedTable($pendingTabRows, ' ');
 
         return $this->parseParagraphBlocks($blocks);
     }
@@ -498,12 +530,32 @@ class ExamDocxService
                 }
             }
 
-            // Detect KUNCI JAWABAN header:
-            // - Right after a matching table -> per-table matching key block
+            // Detect Keterangan / KUNCI JAWABAN header:
+            // - In matching section or right after a matching table -> per-table matching key / explanation block
             // - Inside an active Essay/Short Answer question -> treat as that question's own answer key (do NOT enter bottom key section!)
             // - Otherwise -> bottom key section (unless later lines start a real question)
-            if (preg_match('/^(?:\[\s*)?kunci\s+jawaban(?:\s*\])?\s*:?$/iu', $line)) {
-                if ($lastMatchingQuestionRange !== null && !$current) {
+            if (preg_match('/^(?:\[\s*)?(?:keterangan\s+kunci\s+jawaban(?:\s+menjodohkan)?|kunci\s+jawaban(?:\s+menjodohkan)?|pembahasan\s+kunci\s+jawaban)(?:\s*\])?\s*:?$/iu', $line)) {
+                if ($currentType === 'matching' || ($lastMatchingQuestionRange !== null && !$current)) {
+                    if ($current) {
+                        if (!empty($current['matching_right_text']) || empty($current['is_unnumbered_preamble'])) {
+                            $flushCurrent();
+                        } else {
+                            $current = null;
+                        }
+                    }
+                    if ($lastMatchingQuestionRange === null && !empty($questions)) {
+                        $mStart = null;
+                        for ($qi = count($questions) - 1; $qi >= 0; $qi--) {
+                            if (($questions[$qi]['question_type'] ?? '') === 'matching') {
+                                $mStart = $qi;
+                            } elseif ($mStart !== null) {
+                                break;
+                            }
+                        }
+                        if ($mStart !== null) {
+                            $lastMatchingQuestionRange = [$mStart, count($questions) - 1];
+                        }
+                    }
                     $inMatchingKeyBlock = true;
                     continue;
                 }
@@ -513,6 +565,10 @@ class ExamDocxService
                 }
                 $flushCurrent();
                 $inAnswerKeySection = true;
+                continue;
+            }
+
+            if ($currentType === 'matching' && $this->isMatchingTableHeaderLine($line)) {
                 continue;
             }
 
@@ -574,11 +630,47 @@ class ExamDocxService
                 if (in_array($currentType, ['pg', 'pg_complex'], true) && $this->hasInlineOptionsSequence($qRestPlain)) {
                     $this->splitInlineOptionsIntoQuestion($current, $qRestPlain, false);
                     $lastTarget = 'option:D';
+                } elseif ($currentType === 'matching' && ($inlineMatch = $this->parseInlineMatchingStatement($qRestPlain)) !== null) {
+                    $current['question_text'] = '<p>' . e($inlineMatch['left']) . '</p>';
+                    $current['correct_answer'] = $inlineMatch['key'] ?? $inlineMatch['right_letter'];
+                    $current['matching_right_letter'] = $inlineMatch['right_letter'];
+                    $current['matching_right_text'] = $inlineMatch['right_text'];
+                    $lastTarget = 'matching_row';
                 }
                 if ($preambleHtml !== '') {
                     $current['question_text'] = $preambleHtml . ($current['question_text'] ?? '');
                 }
                 continue;
+            }
+
+            // Detect flattened plain-text matching rows & trailing distractor options inside active matching section
+            if ($currentType === 'matching') {
+                if (($inlineMatch = $this->parseInlineMatchingStatement($line)) !== null) {
+                    $inQuestionsArea = true;
+                    if ($current && !empty($current['matching_right_text'])) {
+                        $flushCurrent();
+                    }
+                    if (!$current || !empty($current['is_unnumbered_preamble'])) {
+                        $nextNum = !empty($questions)
+                            ? (intval(end($questions)['question_number'] ?? 0) + 1)
+                            : 1;
+                        $current = $this->initEmptyQuestion($nextNum, 'matching', $inlineMatch['left'], e($inlineMatch['left']), $image);
+                    } else {
+                        $current['question_text'] = '<p>' . e($inlineMatch['left']) . '</p>';
+                        if ($image && empty($current['question_image'])) {
+                            $current['question_image'] = $image;
+                        }
+                    }
+                    $current['correct_answer'] = $inlineMatch['key'] ?? $inlineMatch['right_letter'];
+                    $current['matching_right_letter'] = $inlineMatch['right_letter'];
+                    $current['matching_right_text'] = $inlineMatch['right_text'];
+                    $lastTarget = 'matching_row';
+                    continue;
+                }
+                // Skip standalone trailing right-column distractor options like "F. Makmum Muwafiq"
+                if ($current && !empty($current['matching_right_text']) && preg_match('/^\(?[A-Za-z]\s*[\.\)]\s+\S+/u', $line)) {
+                    continue;
+                }
             }
 
             // Detect option lines inside PG / PGK (supports single "A. ..." or multi "A. ...   B. ...")
@@ -822,13 +914,13 @@ class ExamDocxService
         if ($range === null) {
             return false;
         }
-        if (!preg_match('/^(.+?)\s*(?:->|=>|→)\s*(.+)$/u', $line, $m)) {
+        if (!preg_match('/^(?:[▪•●\-\*]\s*)?(.+?)\s*(?:->|=>|→|—|–)\s*(.+)$/u', $line, $m)) {
             return false;
         }
 
         $leftPart = trim($m[1]);
         $rightPart = trim($m[2]);
-        if (!preg_match('/^\(?([A-Za-z])(?:\s*[\.\)]|\b)/u', $rightPart, $rm)) {
+        if (!preg_match('/^\(?([A-Za-z])(?:\s*[\.\)\(\s:]|$)/u', $rightPart, $rm)) {
             return false;
         }
         $ansLetter = strtoupper($rm[1]);
@@ -2078,6 +2170,7 @@ class ExamDocxService
     private function parseMatchingTableRows(array $rawRows, array $meta): array
     {
         $items = [];
+        $allRightPool = [];
         $startIdx = !empty($meta['has_header']) ? 1 : 0;
         $seq = 1;
 
@@ -2096,6 +2189,25 @@ class ExamDocxService
                 continue;
             }
 
+            // Parse right option letter & text (e.g. "A. Sesungguhnya rahmat-Ku...")
+            $rightLetter = chr(65 + count($items));
+            $rightCleanText = $rightPlain;
+            if (preg_match('/^\(?([A-Za-z])\s*[\.\)]\s*(.+)$/us', $rightPlain, $rm)) {
+                $rightLetter = strtoupper($rm[1]);
+                $rightCleanText = trim(preg_replace('/\s+/', ' ', $rm[2]));
+            }
+            if ($rightCleanText !== '') {
+                $allRightPool[] = [
+                    'matching_right_letter' => $rightLetter,
+                    'matching_right_text' => $rightCleanText,
+                ];
+            }
+
+            // Skip distractor-only rows (right-side choice without left premise) so no blank question is emitted
+            if ($leftPlain === '' && empty($leftCell['image'])) {
+                continue;
+            }
+
             $qNum = null;
             if (preg_match('/(\d{1,3})/', $noText, $nm)) {
                 $qNum = intval($nm[1]);
@@ -2108,14 +2220,6 @@ class ExamDocxService
                 $qNum = $seq;
             }
             $seq = $qNum + 1;
-
-            // Parse right option letter & text (e.g. "A. Sesungguhnya rahmat-Ku...")
-            $rightLetter = chr(65 + count($items));
-            $rightCleanText = $rightPlain;
-            if (preg_match('/^\(?([A-Za-z])\s*[\.\)]\s*(.+)$/us', $rightPlain, $rm)) {
-                $rightLetter = strtoupper($rm[1]);
-                $rightCleanText = trim(preg_replace('/\s+/', ' ', $rm[2]));
-            }
 
             $ansLetter = null;
             if (preg_match('/^([A-Za-z])(?:\s*[\.\)]|$)/u', $ansText, $am)) {
@@ -2136,6 +2240,7 @@ class ExamDocxService
 
         // Resolve word/phrase answer keys (e.g. "Quraisy" -> "H") against parsed right-column options
         $normTxt = fn (string $s) => strtolower(trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $s)));
+        $candidates = !empty($allRightPool) ? $allRightPool : $items;
         foreach ($items as &$it) {
             if (empty($it['matching_raw_ans_text'])) {
                 unset($it['matching_raw_ans_text']);
@@ -2148,7 +2253,7 @@ class ExamDocxService
             }
             $bestLetter = null;
             $bestScore = 0;
-            foreach ($items as $cand) {
+            foreach ($candidates as $cand) {
                 $candNorm = $normTxt((string) ($cand['matching_right_text'] ?? ''));
                 if ($candNorm === '') continue;
                 if ($candNorm === $targetNorm) {
@@ -2409,7 +2514,51 @@ class ExamDocxService
 
     private function isSectionSubInstructionLine(string $line): bool
     {
-        return (bool) preg_match('/^(?:Pilihlah\s+(?:satu|salah\s+satu|lebih\s+dari|beberapa|jawaban)\s+.*|Berilah\s+tanda\s+(?:silang|centang).*|Tentukan\s+(?:Benar|pernyataan).*|Pasangkan\s+pernyataan.*|Jodohkan(?:lah)?\s+.*|Isilah\s+(?:titik|kolom|kotak).*|Jawablah\s+pertanyaan.*|Kerjakan(?:lah)?\s+soal.*|Amati(?:lah)?\s+tabel.*|Perhatikan(?:lah)?\s+tabel.*|Petunjuk\s*:.*|Contoh\s*:.*|KOLOM\s+[AB]|JAWABAN|PG|PGK|BENAR\s*\/\s*SALAH|MENJODOHKAN|ISIAN\s+SINGKAT|URAIAN)$/iu', $line);
+        return (bool) preg_match('/^(?:Pilihlah\s+(?:satu|salah\s+satu|lebih\s+dari|beberapa|jawaban)\s+.*|Berilah\s+tanda\s+(?:silang|centang).*|Tentukan\s+(?:Benar|pernyataan).*|Pasangkan(?:lah)?\s+.*|Cocokkan(?:lah)?\s+.*|Jodohkan(?:lah)?\s+.*|Isilah\s+(?:titik|kolom|kotak).*|Jawablah\s+pertanyaan.*|Kerjakan(?:lah)?\s+soal.*|Amati(?:lah)?\s+tabel.*|Perhatikan(?:lah)?\s+tabel.*|Petunjuk\s*:.*|Contoh\s*:.*|KOLOM\s+[AB]|JAWABAN|PG|PGK|BENAR\s*\/\s*SALAH|MENJODOHKAN|ISIAN\s+SINGKAT|URAIAN)$/iu', $line);
+    }
+
+    private function isMatchingTableHeaderLine(string $line): bool
+    {
+        if (mb_strlen($line) > 140) {
+            return false;
+        }
+        $norm = strtolower(trim(preg_replace('/\s+/', ' ', $line)));
+        $hasLeft = (bool) preg_match('/\b(pernyataan|premis|kolom\s*a|soal)\b/u', $norm);
+        $hasRight = (bool) preg_match('/\b(pilihan(\s+jawaban)?|pasangan|kolom\s*b|istilah)\b/u', $norm);
+        return $hasLeft && $hasRight;
+    }
+
+    private function parseInlineMatchingStatement(string $text): ?array
+    {
+        $trimmed = trim($text);
+        if ($trimmed === '') {
+            return null;
+        }
+        // 3-to-4-column flattened matching row: "<premise> <KEY> <R>. <right text>"
+        if (preg_match('/^(.+?)\s+([A-Z])\s+([A-Za-z])\s*[\.\)]\s+(\S.+)$/us', $trimmed, $m)) {
+            $left = trim($m[1]);
+            if ($left !== '' && !preg_match('/^\(?[A-Ea-e]\s*[\.\)]/u', $left)) {
+                return [
+                    'left' => $left,
+                    'key' => strtoupper($m[2]),
+                    'right_letter' => strtoupper($m[3]),
+                    'right_text' => trim($m[4]),
+                ];
+            }
+        }
+        // 2-column flattened matching row: "<premise.> <R>. <right text>" or tab/multi-space separated
+        if (preg_match('/^(.+?(?:[\.\?\!\:\)…\)]|\t|\s{2,}))\s*([A-Za-z])\s*[\.\)]\s+(\S.+)$/us', $trimmed, $m)) {
+            $left = trim($m[1]);
+            if (mb_strlen($left) >= 8 && !preg_match('/^\(?[A-Ea-e]\s*[\.\)]/u', $left)) {
+                return [
+                    'left' => $left,
+                    'key' => null,
+                    'right_letter' => strtoupper($m[2]),
+                    'right_text' => trim($m[3]),
+                ];
+            }
+        }
+        return null;
     }
 
     private function detectSectionHeaderType(string $line): ?string
@@ -2471,8 +2620,10 @@ class ExamDocxService
             return true;
         }
 
-        // If current is PG/PGK and already has options collected, next sequential number is definitely a new question
-        $hasOptions = !empty($current['options']['A'] ?? '') || !empty($current['options']['B'] ?? '');
+        // If current already collected options (PG/PGK) or matching pair text, next sequential number starts a new question
+        $hasOptions = !empty($current['options']['A'] ?? '')
+            || !empty($current['options']['B'] ?? '')
+            || !empty($current['matching_right_text'] ?? '');
         if ($num === $current['question_number'] + 1) {
             return true;
         }

@@ -1495,6 +1495,7 @@
             </div>
             <textarea
               v-model="bulkPasteText"
+              @paste="handleBulkPaste($event)"
               rows="10"
               placeholder="Contoh:&#10;I. PILIHAN GANDA [PG]&#10;1. Teks soal pertama...&#10;A. Pilihan A&#10;B. Pilihan B&#10;C. Pilihan C&#10;D. Pilihan D&#10;[Kunci: A]&#10;&#10;2. Teks soal kedua..."
               class="w-full rounded-xl border border-slate-300 p-3 text-xs font-sans focus:ring-2 focus:ring-indigo-400 focus:border-indigo-500"
@@ -5637,6 +5638,108 @@ const previewDocxImport = async () => {
     toast.error(err.response?.data?.message || 'Gagal membaca file Word (.docx).');
   } finally {
     parsingImport.value = false;
+  }
+};
+
+const handleBulkPaste = (event) => {
+  const clipboard = event.clipboardData || window.clipboardData;
+  if (!clipboard) return;
+  const html = clipboard.getData('text/html');
+  if (!html || !/<table[\s>]/i.test(html)) return;
+
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const tables = doc.querySelectorAll('table');
+    if (!tables.length) return;
+
+    event.preventDefault();
+
+    const cleanInline = (str) => String(str || '').replace(/[\u00A0\u200E\u200F\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+    const outputLines = [];
+    const walkNode = (node) => {
+      if (!node) return;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const t = cleanInline(node.textContent);
+        if (t) outputLines.push(t);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = node.tagName.toLowerCase();
+      if (tag === 'style' || tag === 'script' || tag === 'meta' || tag === 'link') return;
+
+      if (tag === 'table') {
+        const rows = node.querySelectorAll('tr');
+        rows.forEach((tr) => {
+          const cells = Array.from(tr.querySelectorAll('th, td')).map((cell) => {
+            const tmp = doc.createElement('div');
+            tmp.innerHTML = (cell.innerHTML || '')
+              .replace(/<br\s*\/?>/gi, ' ')
+              .replace(/<\/(p|div|li|h[1-6])>/gi, ' ');
+            return cleanInline(tmp.textContent).replace(/\|/g, '/');
+          });
+          if (cells.some((c) => c !== '')) {
+            outputLines.push(`| ${cells.join(' | ')} |`);
+          }
+        });
+        return;
+      }
+
+      if (tag === 'ol' || tag === 'ul') {
+        let idx = parseInt(node.getAttribute('start') || '1', 10) || 1;
+        Array.from(node.children).forEach((li) => {
+          if (li.tagName && li.tagName.toLowerCase() === 'li') {
+            const t = cleanInline(li.textContent);
+            if (t) {
+              const prefix = tag === 'ol' && !/^\d+[\.\)]\s/.test(t) ? `${idx}. ` : '';
+              outputLines.push(`${prefix}${t}`);
+              idx++;
+            }
+          }
+        });
+        return;
+      }
+
+      if (/^(p|h[1-6]|div|section|article|blockquote|li)$/.test(tag)) {
+        const hasBlockChild = Array.from(node.children).some((ch) =>
+          /^(table|ol|ul|p|h[1-6]|div|section|article)$/.test(ch.tagName.toLowerCase())
+        );
+        if (hasBlockChild) {
+          Array.from(node.childNodes).forEach(walkNode);
+        } else {
+          const innerHtml = node.innerHTML || '';
+          if (/<br\s*\/?>/i.test(innerHtml)) {
+            innerHtml.split(/<br\s*\/?>/i).forEach((seg) => {
+              const tmp = doc.createElement('div');
+              tmp.innerHTML = seg;
+              const t = cleanInline(tmp.textContent);
+              if (t) outputLines.push(t);
+            });
+          } else {
+            const t = cleanInline(node.textContent);
+            if (t) outputLines.push(t);
+          }
+        }
+        return;
+      }
+
+      Array.from(node.childNodes).forEach(walkNode);
+    };
+
+    Array.from(doc.body.childNodes).forEach(walkNode);
+    const converted = outputLines.join('\n').trim();
+    if (!converted) return;
+
+    const el = event.target;
+    const start = typeof el?.selectionStart === 'number' ? el.selectionStart : bulkPasteText.value.length;
+    const end = typeof el?.selectionEnd === 'number' ? el.selectionEnd : bulkPasteText.value.length;
+    const before = bulkPasteText.value.slice(0, start);
+    const after = bulkPasteText.value.slice(end);
+    const needLeadingNl = before && !before.endsWith('\n') ? '\n' : '';
+    const needTrailingNl = after && !after.startsWith('\n') ? '\n' : '';
+    bulkPasteText.value = `${before}${needLeadingNl}${converted}${needTrailingNl}${after}`;
+  } catch (_) {
+    // Fallback to browser default plain-text paste
   }
 };
 
