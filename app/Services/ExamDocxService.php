@@ -242,6 +242,18 @@ class ExamDocxService
             if (empty($rows)) {
                 return;
             }
+            // Word plain-text table copies often emit "<num>.\t\t<cell>" leaving cell[1] blank while header[1] is populated
+            $headerCols = count($rows[0] ?? []);
+            if ($headerCols >= 3 && count($rows) >= 2 && trim((string) ($rows[0][1]['text'] ?? '')) !== '') {
+                for ($ri = 1; $ri < count($rows); $ri++) {
+                    if (count($rows[$ri]) === $headerCols + 1
+                        && preg_match('/^\d{1,3}[\.\)]?$/', trim((string) ($rows[$ri][0]['text'] ?? '')))
+                        && trim((string) ($rows[$ri][1]['text'] ?? '')) === ''
+                    ) {
+                        array_splice($rows[$ri], 1, 1);
+                    }
+                }
+            }
             $isSingleMatchingRow = count($rows) === 1
                 && count($rows[0]) >= 2
                 && preg_match('/^[A-Za-z][\.\)]\s+/', trim($rows[0][count($rows[0]) - 1]['text'] ?? ''));
@@ -557,8 +569,8 @@ class ExamDocxService
             // - In matching section or right after a matching table -> per-table matching key / explanation block
             // - Inside an active Essay/Short Answer question -> treat as that question's own answer key (do NOT enter bottom key section!)
             // - Otherwise -> bottom key section (unless later lines start a real question)
-            if (preg_match('/^(?:\[\s*)?(?:keterangan\s+kunci\s+jawaban(?:\s+menjodohkan)?|kunci\s+jawaban(?:\s+menjodohkan)?|pembahasan\s+kunci\s+jawaban)(?:\s*\])?\s*:?$/iu', $line)) {
-                if ($currentType === 'matching' || ($lastMatchingQuestionRange !== null && !$current)) {
+            if (preg_match('/^(?:\[\s*)?(?:keterangan\s+kunci\s+jawaban(?:\s+(?:menjodohkan|benar\s*[\/\-]\s*salah|pgk?|isian(?:\s+singkat)?|essay|uraian))?|kunci\s+jawaban(?:\s+menjodohkan)?|pembahasan\s+kunci\s+jawaban)(?:\s*\])?\s*:?$/iu', $line)) {
+                if (in_array($currentType, ['matching', 'true_false'], true) || ($lastMatchingQuestionRange !== null && !$current)) {
                     if ($current) {
                         $curPlain = trim(strip_tags((string) ($current['question_text'] ?? '')));
                         if (!empty($current['matching_right_text'])
@@ -697,7 +709,9 @@ class ExamDocxService
                     continue;
                 }
                 // Skip standalone trailing right-column distractor options like "F. Makmum Muwafiq"
-                if ($current && !empty($current['matching_right_text']) && preg_match('/^\(?[A-Za-z]\s*[\.\)]\s+\S+/u', $line)) {
+                if ((($current && !empty($current['matching_right_text'])) || (!$current && $lastMatchingQuestionRange !== null))
+                    && preg_match('/^\(?[A-Za-z]\s*[\.\)]\s+\S+/u', $line)
+                ) {
                     continue;
                 }
                 // Even if user omitted the "Keterangan Kunci Jawaban Menjodohkan:" heading, absorb bulleted matching key notes (e.g. "▪ 36 — C (Azan): ...") instead of creating a zombie question
@@ -2564,7 +2578,7 @@ class ExamDocxService
 
     private function isSectionSubInstructionLine(string $line): bool
     {
-        return (bool) preg_match('/^(?:Pilihlah\s+(?:satu|salah\s+satu|lebih\s+dari|beberapa|jawaban)\s+.*|Berilah\s+tanda\s+(?:silang|centang).*|Tentukan\s+(?:Benar|pernyataan).*|Pasangkan(?:lah)?\s+.*|Cocokkan(?:lah)?\s+.*|Jodohkan(?:lah)?\s+.*|Isilah\s+(?:titik|kolom|kotak).*|Jawablah\s+pertanyaan.*|Kerjakan(?:lah)?\s+soal.*|Amati(?:lah)?\s+tabel.*|Perhatikan(?:lah)?\s+tabel.*|Petunjuk\s*:.*|Contoh\s*:.*|KOLOM\s+[AB]|JAWABAN|PG|PGK|BENAR\s*\/\s*SALAH|MENJODOHKAN|ISIAN\s+SINGKAT|URAIAN)$/iu', $line);
+        return (bool) preg_match('/^(?:Pilihlah\s+(?:satu|salah\s+satu|dua|lebih\s+dari|beberapa|jawaban)\s+.*|Berilah\s+tanda\s+(?:silang|centang).*|Tentukan\s+(?:Benar|pernyataan).*|Pasangkan(?:lah)?\s+.*|Cocokkan(?:lah)?\s+.*|Jodohkan(?:lah)?\s+.*|Isilah\s+(?:titik|kolom|kotak).*|Jawablah\s+pertanyaan.*|Kerjakan(?:lah)?\s+soal.*|Amati(?:lah)?\s+tabel.*|Perhatikan(?:lah)?\s+tabel.*|Petunjuk\s*:.*|Contoh\s*:.*|KOLOM\s+[AB]|JAWABAN|PG|PGK|BENAR\s*\/\s*SALAH|MENJODOHKAN|ISIAN\s+SINGKAT|URAIAN)$/iu', $line);
     }
 
     private function isMatchingTableHeaderLine(string $line): bool
