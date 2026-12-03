@@ -48,6 +48,19 @@ class ExamDocxService
 
     private const OPTION_MARKER_REGEX = '(?:[A-Ea-e]|أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)';
 
+    private const SUPERSCRIPT_MAP = [
+        '0' => '⁰', '1' => '¹', '2' => '²', '3' => '³', '4' => '⁴',
+        '5' => '⁵', '6' => '⁶', '7' => '⁷', '8' => '⁸', '9' => '⁹',
+        '+' => '⁺', '-' => '⁻', '=' => '⁼', '(' => '⁽', ')' => '⁾',
+        'n' => 'ⁿ', 'i' => 'ⁱ', 'o' => 'ᵒ',
+    ];
+
+    private const SUBSCRIPT_MAP = [
+        '0' => '₀', '1' => '₁', '2' => '₂', '3' => '₃', '4' => '₄',
+        '5' => '₅', '6' => '₆', '7' => '₇', '8' => '₈', '9' => '₉',
+        '+' => '₊', '-' => '₋', '=' => '₌', '(' => '₍', ')' => '₎',
+    ];
+
     /**
      * Generate a .docx binary file path (temp file) either as blank Template Naskah Soal
      * or exported from an existing ExamPackage.
@@ -2744,13 +2757,19 @@ class ExamDocxService
                 return;
             }
 
-            $plain .= $runText;
-
             $isBold = $xp->query('./w:rPr/w:b[not(@w:val="0") and not(@w:val="false")]', $rNode)->length > 0;
             $isItalic = $xp->query('./w:rPr/w:i[not(@w:val="0") and not(@w:val="false")]', $rNode)->length > 0;
             $isUnder = $xp->query('./w:rPr/w:u[@w:val and @w:val!="none"]', $rNode)->length > 0;
             $vertNode = $xp->query('./w:rPr/w:vertAlign', $rNode)->item(0);
             $vertVal = $vertNode ? $vertNode->getAttribute('w:val') : '';
+
+            $plainRun = $runText;
+            if ($vertVal === 'superscript') {
+                $plainRun = $this->convertPlainScriptText($runText, self::SUPERSCRIPT_MAP) ?? $runText;
+            } elseif ($vertVal === 'subscript') {
+                $plainRun = $this->convertPlainScriptText($runText, self::SUBSCRIPT_MAP) ?? $runText;
+            }
+            $plain .= $plainRun;
 
             $chunkHtml = str_replace("\n", '<br>', e($runText));
             if ($vertVal === 'superscript') $chunkHtml = "<sup>{$chunkHtml}</sup>";
@@ -2808,32 +2827,31 @@ class ExamDocxService
         ];
     }
 
+    private function convertPlainScriptText(string $str, array $map): ?string
+    {
+        if (!preg_match('/^(\s*)(.*?)(\s*)$/us', $str, $sp)) {
+            return null;
+        }
+        $core = $sp[2];
+        if ($core === '') {
+            return $str;
+        }
+        $chars = preg_split('//u', $core, -1, PREG_SPLIT_NO_EMPTY);
+        $out = '';
+        foreach ($chars as $ch) {
+            if (!isset($map[$ch])) {
+                return null;
+            }
+            $out .= $map[$ch];
+        }
+        return $sp[1] . $out . $sp[3];
+    }
+
     /**
      * Convert a Word OMML (<m:oMath> / <m:oMathPara>) XML subtree into readable plain text and HTML.
      */
     private function convertOmmlNodeToMath(\DOMNode $node): array
     {
-        $supMap = [
-            '0' => '⁰', '1' => '¹', '2' => '²', '3' => '³', '4' => '⁴',
-            '5' => '⁵', '6' => '⁶', '7' => '⁷', '8' => '⁸', '9' => '⁹',
-            '+' => '⁺', '-' => '⁻', '=' => '⁼', '(' => '⁽', ')' => '⁾', 'n' => 'ⁿ', 'i' => 'ⁱ',
-        ];
-        $subMap = [
-            '0' => '₀', '1' => '₁', '2' => '₂', '3' => '₃', '4' => '₄',
-            '5' => '₅', '6' => '₆', '7' => '₇', '8' => '₈', '9' => '₉',
-            '+' => '₊', '-' => '₋', '=' => '₌', '(' => '₍', ')' => '₎',
-        ];
-        $toScriptChars = function (string $str, array $map): ?string {
-            $cleaned = trim($str);
-            if ($cleaned === '') return '';
-            $chars = preg_split('//u', $cleaned, -1, PREG_SPLIT_NO_EMPTY);
-            $out = '';
-            foreach ($chars as $ch) {
-                if (!isset($map[$ch])) return null;
-                $out .= $map[$ch];
-            }
-            return $out;
-        };
         $wrapCompound = function (string $txt): string {
             $t = trim($txt);
             if ($t === '') return '';
@@ -2853,7 +2871,7 @@ class ExamDocxService
             return $list;
         };
 
-        $convert = function (?\DOMNode $el) use (&$convert, $supMap, $subMap, $toScriptChars, $wrapCompound, $childByLocal, $childrenByLocal): array {
+        $convert = function (?\DOMNode $el) use (&$convert, $wrapCompound, $childByLocal, $childrenByLocal): array {
             if (!$el || $el->nodeType !== XML_ELEMENT_NODE) {
                 return ['plain' => '', 'html' => ''];
             }
@@ -2902,7 +2920,7 @@ class ExamDocxService
                 $bPlain = trim($base['plain']);
                 $sPlain = trim($sup['plain']);
                 if ($sPlain === '') return $base;
-                $uSup = $toScriptChars($sPlain, $supMap);
+                $uSup = $this->convertPlainScriptText($sPlain, self::SUPERSCRIPT_MAP);
                 return [
                     'plain' => $uSup !== null ? ($bPlain . $uSup) : ($bPlain . '^' . $wrapCompound($sPlain)),
                     'html' => trim($base['html']) . '<sup>' . trim($sup['html']) . '</sup>',
@@ -2914,7 +2932,7 @@ class ExamDocxService
                 $bPlain = trim($base['plain']);
                 $sPlain = trim($sub['plain']);
                 if ($sPlain === '') return $base;
-                $uSub = $toScriptChars($sPlain, $subMap);
+                $uSub = $this->convertPlainScriptText($sPlain, self::SUBSCRIPT_MAP);
                 return [
                     'plain' => $uSub !== null ? ($bPlain . $uSub) : ($bPlain . '_' . $wrapCompound($sPlain)),
                     'html' => trim($base['html']) . '<sub>' . trim($sub['html']) . '</sub>',
@@ -2927,8 +2945,8 @@ class ExamDocxService
                 $bPlain = trim($base['plain']);
                 $subPlain = trim($sub['plain']);
                 $supPlain = trim($sup['plain']);
-                $uSub = $subPlain !== '' ? ($toScriptChars($subPlain, $subMap) ?? '_' . $wrapCompound($subPlain)) : '';
-                $uSup = $supPlain !== '' ? ($toScriptChars($supPlain, $supMap) ?? '^' . $wrapCompound($supPlain)) : '';
+                $uSub = $subPlain !== '' ? ($this->convertPlainScriptText($subPlain, self::SUBSCRIPT_MAP) ?? '_' . $wrapCompound($subPlain)) : '';
+                $uSup = $supPlain !== '' ? ($this->convertPlainScriptText($supPlain, self::SUPERSCRIPT_MAP) ?? '^' . $wrapCompound($supPlain)) : '';
                 return [
                     'plain' => $bPlain . $uSub . $uSup,
                     'html' => trim($base['html'])
@@ -2944,7 +2962,7 @@ class ExamDocxService
                 $bodyPlain = mb_strlen($ePlain) > 1 && preg_match('/[\s+\-*\/×÷:=]/u', $ePlain) ? "({$ePlain})" : $ePlain;
                 $bodyHtml = trim($expr['html']) !== $ePlain || $bodyPlain === $ePlain ? trim($expr['html']) : '(' . trim($expr['html']) . ')';
                 if ($dPlain !== '' && $dPlain !== '2') {
-                    $uDeg = $toScriptChars($dPlain, $supMap);
+                    $uDeg = $this->convertPlainScriptText($dPlain, self::SUPERSCRIPT_MAP);
                     return [
                         'plain' => ($uDeg ?? "({$dPlain})") . '√' . $bodyPlain,
                         'html' => '<sup>' . trim($deg['html']) . '</sup>√' . $bodyHtml,

@@ -6103,7 +6103,7 @@ const handleBulkPaste = (event) => {
     const SUP_MAP = {
       '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
       '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
-      '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ',
+      '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ', 'o': 'ᵒ',
     };
     const SUB_MAP = {
       '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
@@ -6310,6 +6310,12 @@ const handleBulkPaste = (event) => {
         if (t === 'style' || t === 'script' || t === 'meta' || t === 'link') return;
         if (t === 'br') {
           buf += '\n';
+          return;
+        }
+        if (t === 'sup' || t === 'sub') {
+          const innerTxt = String(n.textContent || '').replace(/[\r\n]+/g, '');
+          const converted = toScriptChars(innerTxt, t === 'sup' ? SUP_MAP : SUB_MAP);
+          buf += converted !== null ? converted : innerTxt;
           return;
         }
         if (t === 'm:omath' || t === 'm:omathpara' || t === 'omath' || t === 'omathpara') {

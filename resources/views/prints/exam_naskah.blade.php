@@ -65,7 +65,7 @@
         .meta-table *,
         .petunjuk,
         .petunjuk * {
-            font-family: 'Times New Roman', Times, serif !important;
+            font-family: 'Times New Roman', 'Cambria Math', Times, serif !important;
         }
 
         /* DENSITY: KOMPAK (DEFAULT FIT MAKSIMAL 2 LEMBAR / 4 MUKA) */
@@ -566,6 +566,27 @@
             font-weight: bold;
             margin-left: 6px;
             font-size: 8.5pt;
+        }
+        .math-frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            line-height: 1.02;
+            margin: 0 2px;
+            font-family: 'Cambria Math', 'Times New Roman', Times, serif !important;
+            font-size: 0.88em;
+        }
+        .math-frac-num {
+            border-bottom: 1px solid #000;
+            padding: 0 2px 0.5px 2px;
+            text-align: center;
+            display: block;
+        }
+        .math-frac-den {
+            padding: 0.5px 2px 0 2px;
+            text-align: center;
+            display: block;
         }
 
         .section-title {
@@ -1079,6 +1100,66 @@
     @php
         $secLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
         $secIdx = 0;
+        if (!function_exists('format_word_math_print_html')) {
+            function format_word_math_print_html($html) {
+                $htmlStr = (string) $html;
+                if ($htmlStr === '') return '';
+                $supBackMap = [
+                    '⁰' => '0', '¹' => '1', '²' => '2', '³' => '3', '⁴' => '4',
+                    '⁵' => '5', '⁶' => '6', '⁷' => '7', '⁸' => '8', '⁹' => '9',
+                    '⁺' => '+', '⁻' => '-', '⁼' => '=', '⁽' => '(', '⁾' => ')',
+                    'ⁿ' => 'n', 'ⁱ' => 'i', 'ᵒ' => 'o',
+                ];
+                $subBackMap = [
+                    '₀' => '0', '₁' => '1', '₂' => '2', '₃' => '3', '₄' => '4',
+                    '₅' => '5', '₆' => '6', '₇' => '7', '₈' => '8', '₉' => '9',
+                    '₊' => '+', '₋' => '-', '₌' => '=', '₍' => '(', '₎' => ')',
+                ];
+
+                $parts = preg_split('/(<[^>]+>)/u', $htmlStr, -1, PREG_SPLIT_DELIM_CAPTURE);
+                if (!is_array($parts)) {
+                    return $htmlStr;
+                }
+
+                foreach ($parts as $idx => $part) {
+                    if ($idx % 2 === 1 || $part === '') {
+                        continue;
+                    }
+                    // 1. Compound algebraic parenthesized fractions containing digits or operators: (x + 1)/(x - 2)
+                    $seg = preg_replace_callback(
+                        '/\(([^()<>]*[\d+\-*×÷=][^()<>]*)\)\s*\/\s*\(([^()<>]*[\d+\-*×÷=][^()<>]*)\)/u',
+                        function ($m) {
+                            return '<span class="math-frac"><span class="math-frac-num">' . trim($m[1]) . '</span><span class="math-frac-den">' . trim($m[2]) . '</span></span>';
+                        },
+                        $part
+                    );
+                    // 2. Numeric / simple variable fractions (e.g. 3/6, 7 4/6, 25/32, 26/100), skipping dates & 4-digit school years
+                    $seg = preg_replace_callback(
+                        '/(?<![\p{L}\d\/.,°])(?<!No\.\s)(?<!no\.\s)(?<!Hal\.\s)(?<!TP\s)(?<!Kelas\s)(\d{1,4}(?:[a-zA-Z])?)\s*\/\s*(\d{1,4}(?:[a-zA-Z])?)(?![\p{L}\d\/.])/u',
+                        function ($m) {
+                            $num = $m[1];
+                            $den = $m[2];
+                            if (ctype_digit($num) && ctype_digit($den) && intval($num) >= 1900 && intval($den) >= 1900) {
+                                return $m[0];
+                            }
+                            return '<span class="math-frac"><span class="math-frac-num">' . $num . '</span><span class="math-frac-den">' . $den . '</span></span>';
+                        },
+                        (string) $seg
+                    );
+                    // 3. Render Unicode superscript/subscript runs uniformly using Times New Roman <sup>/<sub>
+                    $seg = preg_replace_callback('/([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱᵒ]+)/u', function ($m) use ($supBackMap) {
+                        return '<sup>' . strtr($m[1], $supBackMap) . '</sup>';
+                    }, (string) $seg);
+                    $seg = preg_replace_callback('/([₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎]+)/u', function ($m) use ($subBackMap) {
+                        return '<sub>' . strtr($m[1], $subBackMap) . '</sub>';
+                    }, (string) $seg);
+
+                    $parts[$idx] = $seg;
+                }
+
+                return implode('', $parts);
+            }
+        }
         if (!function_exists('render_exam_question_html')) {
             function render_exam_question_html($text) {
                 if (!$text) return 'Soal belum diisi.';
@@ -1087,9 +1168,9 @@
                     $cleaned = strip_tags($text, $allowed);
                     $cleaned = preg_replace('/text-indent\s*:\s*-[^;"]+;?/i', 'text-indent:0;', $cleaned);
                     $cleaned = preg_replace('/margin-left\s*:\s*-[^;"]+;?/i', 'margin-left:0;', $cleaned);
-                    return $cleaned;
+                    return format_word_math_print_html($cleaned);
                 }
-                return nl2br(e($text));
+                return format_word_math_print_html(nl2br(e($text)));
             }
         }
         if (!function_exists('to_arabic_indic_digits')) {
@@ -1193,13 +1274,14 @@
                                         $hasComplexHtml = true;
                                     }
                                     $hKey = $hijaiyahMap[$uKey] ?? $lKey;
+                                    $formattedVal = strip_tags($val) !== $val ? render_exam_question_html($val) : format_word_math_print_html(e($val));
                                     $validOpts[] = [
                                         'upper' => $uKey,
                                         'lower' => $lKey,
                                         'latin_label' => $lKey . '.',
                                         'arab_label' => $hKey . '.',
                                         'label' => $isOptsArabic ? ($hKey . '.') : ($lKey . '.'),
-                                        'val' => $val,
+                                        'val' => $formattedVal,
                                         'is_correct' => ($showKeys && strtoupper($q->correct_answer ?? '') === $uKey),
                                     ];
                                 }
@@ -1298,13 +1380,14 @@
                                         $hasComplexHtml = true;
                                     }
                                     $hKey = $hijaiyahMap[$uKey] ?? $lKey;
+                                    $formattedVal = strip_tags($val) !== $val ? render_exam_question_html($val) : format_word_math_print_html(e($val));
                                     $validOpts[] = [
                                         'upper' => $uKey,
                                         'lower' => $lKey,
                                         'latin_label' => $lKey . '.',
                                         'arab_label' => $hKey . '.',
                                         'label' => $isOptsArabic ? ($hKey . '.') : ($lKey . '.'),
-                                        'val' => $val,
+                                        'val' => $formattedVal,
                                         'is_correct' => ($showKeys && in_array($uKey, $keys)),
                                     ];
                                 }
@@ -1474,7 +1557,7 @@
                                     @foreach ($statements as $sIdx => $st)
                                         <tr>
                                             <td align="center">{{ $sIdx + 1 }}</td>
-                                            <td>{{ $st['text'] ?? '-' }}</td>
+                                            <td>{!! format_word_math_print_html(e($st['text'] ?? '-')) !!}</td>
                                             <td align="center" style="font-weight: bold;">
                                                 {{ ($showKeys && ($st['answer'] ?? '') === 'B') ? '✓' : '' }}
                                             </td>
@@ -1611,7 +1694,7 @@
                                 </td>
                                 <td style="vertical-align: top;">
                                     @if ($rightItem)
-                                        <strong>{{ $rightItem['key'] }}.</strong> {{ $rightItem['text'] }}
+                                        <strong>{{ $rightItem['key'] }}.</strong> {!! format_word_math_print_html(e($rightItem['text'])) !!}
                                     @endif
                                 </td>
                             </tr>
@@ -1651,7 +1734,7 @@
                                             $pairKey = strtoupper(trim((string) ($pair['key'] ?? '')));
                                         @endphp
                                         <tr>
-                                            <td style="vertical-align: top;"><strong>{{ $pIdx + 1 }}.</strong> {{ $pair['left'] ?? '-' }}</td>
+                                            <td style="vertical-align: top;"><strong>{{ $pIdx + 1 }}.</strong> {!! format_word_math_print_html(e($pair['left'] ?? '-')) !!}</td>
                                             <td align="center" style="vertical-align: middle; font-weight: bold; font-size: 11pt;">
                                                 @if ($showKeys)
                                                     <span style="color: #059669; font-weight: bold;">{{ $pairKey ?: '-' }}</span>
@@ -1659,7 +1742,7 @@
                                                     &nbsp;
                                                 @endif
                                             </td>
-                                            <td style="vertical-align: top;"><strong>{{ chr(65 + $pIdx) }}.</strong> {{ $pair['right'] ?? '-' }}</td>
+                                            <td style="vertical-align: top;"><strong>{{ chr(65 + $pIdx) }}.</strong> {!! format_word_math_print_html(e($pair['right'] ?? '-')) !!}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -1691,7 +1774,7 @@
                     </div>
                     @if ($showKeys && !empty($q->correct_answer))
                         <div class="answer-key-box" style="font-size: 8.5pt; color: #059669; font-weight: bold; margin-top: 2px;">
-                            Kunci: {{ $q->correct_answer }}
+                            Kunci: {!! format_word_math_print_html(e($q->correct_answer)) !!}
                         </div>
                     @endif
                 </div>
@@ -1710,7 +1793,7 @@
 
                     @if ($showKeys && !empty($q->correct_answer))
                         <div class="answer-key-box" style="margin-top: 4px; padding: 4px 8px; background: #f0fdf4; border: 1px solid #bbf7d0; font-size: 9pt;">
-                            <strong>Kunci / Pedoman Penskoran:</strong> {!! nl2br(e($q->correct_answer)) !!}
+                            <strong>Kunci / Pedoman Penskoran:</strong> {!! format_word_math_print_html(nl2br(e($q->correct_answer))) !!}
                         </div>
                     @endif
                 </div>
