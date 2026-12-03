@@ -6097,14 +6097,177 @@ const handleBulkPaste = (event) => {
     return;
   }
 
-  if (!html || !/<(?:table|img)[\s>]/i.test(html)) return;
+  if (!html || !/<(?:table|img)[\s>]|msEquation/i.test(html)) return;
 
   try {
+    const SUP_MAP = {
+      '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+      '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+      '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ',
+    };
+    const SUB_MAP = {
+      '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
+      '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+      '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
+    };
+    const toScriptChars = (str, map) => {
+      const cleaned = String(str || '').trim();
+      if (!cleaned) return '';
+      let out = '';
+      for (const ch of cleaned) {
+        if (!map[ch]) return null;
+        out += map[ch];
+      }
+      return out;
+    };
+    const wrapCompound = (txt) => {
+      const t = String(txt || '').trim();
+      if (!t) return '';
+      return /[\s+\-*\/×÷:=]/.test(t) && !(/^\([^()]+\)$/.test(t)) ? `(${t})` : t;
+    };
+    const localTag = (el) => String(el?.localName || el?.tagName || '').replace(/^[^:]+:/, '').toLowerCase();
+    const childByLocal = (el, name) => Array.from(el?.children || []).find((c) => localTag(c) === name) || null;
+    const childrenByLocal = (el, name) => Array.from(el?.children || []).filter((c) => localTag(c) === name);
+
+    const ommlNodeToText = (node) => {
+      if (!node || node.nodeType !== Node.ELEMENT_NODE) return '';
+      const tag = localTag(node);
+
+      if (tag === 't') {
+        return String(node.textContent || '').replace(/[\r\n]+/g, ' ');
+      }
+      if (tag === 'rpr' || tag === 'ctrlpr' || tag === 'fpr' || tag === 'radpr' || tag === 'dpr' || tag === 'narypr' || tag === 'barpr' || tag === 'accpr' || tag === 'ssuppr' || tag === 'ssubpr' || tag === 'ssubsuppr' || tag === 'funcpr' || tag === 'mpr') {
+        return '';
+      }
+      if (tag === 'r') {
+        return Array.from(node.children || []).map(ommlNodeToText).join('');
+      }
+      if (tag === 'omath' || tag === 'omathpara' || tag === 'e' || tag === 'num' || tag === 'den' || tag === 'sub' || tag === 'sup' || tag === 'deg' || tag === 'lim' || tag === 'fname') {
+        return Array.from(node.children || []).map(ommlNodeToText).join('');
+      }
+      if (tag === 'f') {
+        const fPr = childByLocal(node, 'fpr');
+        const typeEl = fPr ? childByLocal(fPr, 'type') : null;
+        const fType = String(typeEl?.getAttribute('m:val') || typeEl?.getAttribute('val') || '').toLowerCase();
+        const num = ommlNodeToText(childByLocal(node, 'num')).trim();
+        const den = ommlNodeToText(childByLocal(node, 'den')).trim();
+        if (!num && !den) return '';
+        if (fType === 'nobar') return `(${num}; ${den})`;
+        return `${wrapCompound(num)}/${wrapCompound(den)}`;
+      }
+      if (tag === 'ssup') {
+        const base = ommlNodeToText(childByLocal(node, 'e')).trim();
+        const sup = ommlNodeToText(childByLocal(node, 'sup')).trim();
+        if (!sup) return base;
+        const unicodeSup = toScriptChars(sup, SUP_MAP);
+        return unicodeSup ? `${base}${unicodeSup}` : `${base}^${wrapCompound(sup)}`;
+      }
+      if (tag === 'ssub') {
+        const base = ommlNodeToText(childByLocal(node, 'e')).trim();
+        const sub = ommlNodeToText(childByLocal(node, 'sub')).trim();
+        if (!sub) return base;
+        const unicodeSub = toScriptChars(sub, SUB_MAP);
+        return unicodeSub ? `${base}${unicodeSub}` : `${base}_${wrapCompound(sub)}`;
+      }
+      if (tag === 'ssubsup') {
+        const base = ommlNodeToText(childByLocal(node, 'e')).trim();
+        const sub = ommlNodeToText(childByLocal(node, 'sub')).trim();
+        const sup = ommlNodeToText(childByLocal(node, 'sup')).trim();
+        const uSub = toScriptChars(sub, SUB_MAP);
+        const uSup = toScriptChars(sup, SUP_MAP);
+        return `${base}${sub ? (uSub || `_${wrapCompound(sub)}`) : ''}${sup ? (uSup || `^${wrapCompound(sup)}`) : ''}`;
+      }
+      if (tag === 'rad') {
+        const deg = ommlNodeToText(childByLocal(node, 'deg')).trim();
+        const expr = ommlNodeToText(childByLocal(node, 'e')).trim();
+        const body = expr.length > 1 && /[\s+\-*\/×÷:=]/.test(expr) ? `(${expr})` : expr;
+        if (deg && deg !== '2') {
+          const uDeg = toScriptChars(deg, SUP_MAP);
+          return `${uDeg || `(${deg})`}√${body}`;
+        }
+        return `√${body}`;
+      }
+      if (tag === 'd') {
+        const dPr = childByLocal(node, 'dpr');
+        const begEl = dPr ? childByLocal(dPr, 'begchr') : null;
+        const endEl = dPr ? childByLocal(dPr, 'endchr') : null;
+        const sepEl = dPr ? childByLocal(dPr, 'sepchr') : null;
+        const beg = begEl ? (begEl.getAttribute('m:val') ?? begEl.getAttribute('val') ?? '(') : '(';
+        const end = endEl ? (endEl.getAttribute('m:val') ?? endEl.getAttribute('val') ?? ')') : ')';
+        const sep = sepEl ? (sepEl.getAttribute('m:val') ?? sepEl.getAttribute('val') ?? '|') : '|';
+        const parts = childrenByLocal(node, 'e').map((eNode) => ommlNodeToText(eNode).trim());
+        return `${beg}${parts.join(sep)}${end}`;
+      }
+      if (tag === 'nary') {
+        const nPr = childByLocal(node, 'narypr');
+        const chrEl = nPr ? childByLocal(nPr, 'chr') : null;
+        const chr = chrEl ? (chrEl.getAttribute('m:val') || chrEl.getAttribute('val') || '∫') : '∫';
+        const sub = ommlNodeToText(childByLocal(node, 'sub')).trim();
+        const sup = ommlNodeToText(childByLocal(node, 'sup')).trim();
+        const expr = ommlNodeToText(childByLocal(node, 'e')).trim();
+        return `${chr}${sub ? `_${wrapCompound(sub)}` : ''}${sup ? `^${wrapCompound(sup)}` : ''} ${expr}`.trim();
+      }
+      if (tag === 'func') {
+        const fName = ommlNodeToText(childByLocal(node, 'fname')).trim();
+        const expr = ommlNodeToText(childByLocal(node, 'e')).trim();
+        return `${fName} ${expr}`.trim();
+      }
+      if (tag === 'limlow' || tag === 'limupp') {
+        const expr = ommlNodeToText(childByLocal(node, 'e')).trim();
+        const lim = ommlNodeToText(childByLocal(node, 'lim')).trim();
+        return `${expr}(${lim})`.trim();
+      }
+      if (tag === 'm') {
+        return childrenByLocal(node, 'mr')
+          .map((mr) => childrenByLocal(mr, 'e').map((eNode) => ommlNodeToText(eNode).trim()).join(', '))
+          .join('; ');
+      }
+      return Array.from(node.children || []).map(ommlNodeToText).join('');
+    };
+
+    const convertOmmlXmlFragmentToText = (xmlFragment) => {
+      try {
+        const sanitizedXml = String(xmlFragment || '')
+          .replace(/&nbsp;/gi, '&#160;')
+          .replace(/&times;/gi, '×')
+          .replace(/&divide;/gi, '÷')
+          .replace(/&minus;/gi, '−')
+          .replace(/&plusmn;/gi, '±')
+          .replace(/&le;/gi, '≤')
+          .replace(/&ge;/gi, '≥')
+          .replace(/&ne;/gi, '≠');
+        const xmlParser = new DOMParser();
+        const wrapped = `<root xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">${sanitizedXml}</root>`;
+        const xmlDoc = xmlParser.parseFromString(wrapped, 'text/xml');
+        let rootEl = xmlDoc && !xmlDoc.querySelector('parsererror') ? xmlDoc.documentElement : null;
+        if (!rootEl) {
+          const htmlFallbackDoc = xmlParser.parseFromString(`<div>${sanitizedXml}</div>`, 'text/html');
+          rootEl = htmlFallbackDoc?.body?.firstElementChild || null;
+        }
+        if (!rootEl) return '';
+        const text = ommlNodeToText(rootEl);
+        return text.replace(/[\u00A0\u200E\u200F\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+      } catch (_) {
+        return '';
+      }
+    };
+
+    let hadConvertedWordEquations = false;
+    const htmlWithConvertedEquations = html.replace(
+      /<!--\[if\s+gte\s+msEquation\s+\d+\]>([\s\S]*?)<!\[endif\]-->\s*(?:<!--\[if\s+!msEquation\]>[\s\S]*?<!\[endif\]-->|<!\[if\s+!msEquation\]>[\s\S]*?<!\[endif\]>)?/gi,
+      (fullMatch, ommlXml) => {
+        const convertedMath = convertOmmlXmlFragmentToText(ommlXml);
+        if (!convertedMath) return fullMatch;
+        hadConvertedWordEquations = true;
+        return convertedMath;
+      }
+    );
+
     const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
+    const doc = parser.parseFromString(htmlWithConvertedEquations, 'text/html');
     const tables = doc.querySelectorAll('table');
     const imgs = doc.querySelectorAll('img');
-    if (!tables.length && !imgs.length) return;
+    if (!tables.length && !imgs.length && !hadConvertedWordEquations) return;
 
     event.preventDefault();
 
@@ -6135,10 +6298,11 @@ const handleBulkPaste = (event) => {
 
     const extractInlineLines = (rootEl, treatBlockBreaks = false) => {
       let buf = '';
-      const walkInline = (n) => {
+      const walkInline = (n, inPre = false) => {
         if (!n) return;
         if (n.nodeType === Node.TEXT_NODE) {
-          buf += n.textContent || '';
+          const rawTxt = n.textContent || '';
+          buf += inPre ? rawTxt : rawTxt.replace(/[\r\n]+/g, ' ');
           return;
         }
         if (n.nodeType !== Node.ELEMENT_NODE) return;
@@ -6148,6 +6312,11 @@ const handleBulkPaste = (event) => {
           buf += '\n';
           return;
         }
+        if (t === 'm:omath' || t === 'm:omathpara' || t === 'omath' || t === 'omathpara') {
+          const mathTxt = ommlNodeToText(n);
+          if (mathTxt) buf += mathTxt;
+          return;
+        }
         if (t === 'img') {
           const tok = registerImgNode(n);
           if (tok) buf += ` ${tok} `;
@@ -6155,13 +6324,14 @@ const handleBulkPaste = (event) => {
         }
         if (treatBlockBreaks && /^(p|div|h[1-6])$/.test(t)) {
           buf += '\n';
-          Array.from(n.childNodes).forEach(walkInline);
+          Array.from(n.childNodes).forEach((ch) => walkInline(ch, inPre));
           buf += '\n';
           return;
         }
-        Array.from(n.childNodes).forEach(walkInline);
+        const childInPre = inPre || t === 'pre';
+        Array.from(n.childNodes).forEach((ch) => walkInline(ch, childInPre));
       };
-      Array.from(rootEl.childNodes).forEach(walkInline);
+      Array.from(rootEl.childNodes).forEach((ch) => walkInline(ch, false));
       return buf
         .split('\n')
         .map((s) => cleanInline(s))

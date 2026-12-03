@@ -191,6 +191,7 @@ class ExamDocxService
         $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
         $xpath->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
         $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
+        $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/officeDocument/2006/math');
 
         $numCounters = []; // [numId => [ilvl => currentCount]]
         $blocks = [];
@@ -2706,8 +2707,7 @@ class ExamDocxService
         $imgSeenWithPrecedingText = false;
         $imgAnchorAlign = null;
 
-        $runs = $xp->query('.//w:r[not(ancestor::*[local-name()="Fallback"])]', $pNode);
-        foreach ($runs as $rNode) {
+        $processRunNode = function (\DOMNode $rNode) use ($xp, $zip, $relsMap, &$imagesCache, &$plain, &$html, &$imagePath, &$imgSeenWithPrecedingText, &$imgAnchorAlign): void {
             // Check inline or anchored images in this run
             if ($imagePath === null) {
                 $blip = $xp->query('.//a:blip', $rNode)->item(0);
@@ -2741,7 +2741,7 @@ class ExamDocxService
             }
 
             if ($runText === '') {
-                continue;
+                return;
             }
 
             $plain .= $runText;
@@ -2760,7 +2760,36 @@ class ExamDocxService
             if ($isBold) $chunkHtml = "<b>{$chunkHtml}</b>";
 
             $html .= $chunkHtml;
-        }
+        };
+
+        $walkParagraph = function (\DOMNode $node) use (&$walkParagraph, $processRunNode, &$plain, &$html): void {
+            foreach ($node->childNodes as $child) {
+                if ($child->nodeType !== XML_ELEMENT_NODE) {
+                    continue;
+                }
+                $local = $child->localName;
+                if ($local === 'Fallback' || $local === 'pPr' || $local === 'rPr' || $local === 'bookmarkStart' || $local === 'bookmarkEnd') {
+                    continue;
+                }
+                if ($local === 'oMath' || $local === 'oMathPara') {
+                    $math = $this->convertOmmlNodeToMath($child);
+                    if ($math['plain'] !== '') {
+                        $plain .= $math['plain'];
+                        $html .= $math['html'];
+                    }
+                    continue;
+                }
+                if ($child->nodeName === 'w:r') {
+                    $processRunNode($child);
+                    continue;
+                }
+                if ($child->hasChildNodes()) {
+                    $walkParagraph($child);
+                }
+            }
+        };
+
+        $walkParagraph($pNode);
 
         $imagePosition = null;
         if ($imagePath !== null) {
@@ -2777,6 +2806,234 @@ class ExamDocxService
             'image' => $imagePath,
             'image_position' => $imagePosition,
         ];
+    }
+
+    /**
+     * Convert a Word OMML (<m:oMath> / <m:oMathPara>) XML subtree into readable plain text and HTML.
+     */
+    private function convertOmmlNodeToMath(\DOMNode $node): array
+    {
+        $supMap = [
+            '0' => '⁰', '1' => '¹', '2' => '²', '3' => '³', '4' => '⁴',
+            '5' => '⁵', '6' => '⁶', '7' => '⁷', '8' => '⁸', '9' => '⁹',
+            '+' => '⁺', '-' => '⁻', '=' => '⁼', '(' => '⁽', ')' => '⁾', 'n' => 'ⁿ', 'i' => 'ⁱ',
+        ];
+        $subMap = [
+            '0' => '₀', '1' => '₁', '2' => '₂', '3' => '₃', '4' => '₄',
+            '5' => '₅', '6' => '₆', '7' => '₇', '8' => '₈', '9' => '₉',
+            '+' => '₊', '-' => '₋', '=' => '₌', '(' => '₍', ')' => '₎',
+        ];
+        $toScriptChars = function (string $str, array $map): ?string {
+            $cleaned = trim($str);
+            if ($cleaned === '') return '';
+            $chars = preg_split('//u', $cleaned, -1, PREG_SPLIT_NO_EMPTY);
+            $out = '';
+            foreach ($chars as $ch) {
+                if (!isset($map[$ch])) return null;
+                $out .= $map[$ch];
+            }
+            return $out;
+        };
+        $wrapCompound = function (string $txt): string {
+            $t = trim($txt);
+            if ($t === '') return '';
+            return preg_match('/[\s+\-*\/×÷:=]/u', $t) && !preg_match('/^\([^()]+\)$/u', $t) ? "({$t})" : $t;
+        };
+        $childByLocal = function (\DOMNode $el, string $name): ?\DOMNode {
+            foreach ($el->childNodes as $c) {
+                if ($c->nodeType === XML_ELEMENT_NODE && $c->localName === $name) return $c;
+            }
+            return null;
+        };
+        $childrenByLocal = function (\DOMNode $el, string $name): array {
+            $list = [];
+            foreach ($el->childNodes as $c) {
+                if ($c->nodeType === XML_ELEMENT_NODE && $c->localName === $name) $list[] = $c;
+            }
+            return $list;
+        };
+
+        $convert = function (?\DOMNode $el) use (&$convert, $supMap, $subMap, $toScriptChars, $wrapCompound, $childByLocal, $childrenByLocal): array {
+            if (!$el || $el->nodeType !== XML_ELEMENT_NODE) {
+                return ['plain' => '', 'html' => ''];
+            }
+            $tag = $el->localName;
+
+            if ($tag === 't') {
+                $txt = (string) preg_replace('/[\r\n]+/', ' ', $el->nodeValue ?? '');
+                return ['plain' => $txt, 'html' => e($txt)];
+            }
+            if (in_array($tag, ['rPr', 'ctrlPr', 'fPr', 'radPr', 'dPr', 'naryPr', 'barPr', 'accPr', 'sSupPr', 'sSubPr', 'sSubSupPr', 'funcPr', 'mPr'], true)) {
+                return ['plain' => '', 'html' => ''];
+            }
+            if ($tag === 'r' || in_array($tag, ['oMath', 'oMathPara', 'e', 'num', 'den', 'sub', 'sup', 'deg', 'lim', 'fName'], true)) {
+                $p = '';
+                $h = '';
+                foreach ($el->childNodes as $c) {
+                    $part = $convert($c);
+                    $p .= $part['plain'];
+                    $h .= $part['html'];
+                }
+                return ['plain' => $p, 'html' => $h];
+            }
+            if ($tag === 'f') {
+                $fPr = $childByLocal($el, 'fPr');
+                $typeEl = $fPr ? $childByLocal($fPr, 'type') : null;
+                $fType = strtolower((string) ($typeEl?->attributes?->getNamedItem('val')?->nodeValue ?? ''));
+                $num = $convert($childByLocal($el, 'num'));
+                $den = $convert($childByLocal($el, 'den'));
+                $nPlain = trim($num['plain']);
+                $dPlain = trim($den['plain']);
+                if ($nPlain === '' && $dPlain === '') return ['plain' => '', 'html' => ''];
+                if ($fType === 'nobar') {
+                    return [
+                        'plain' => "({$nPlain}; {$dPlain})",
+                        'html' => '(' . trim($num['html']) . '; ' . trim($den['html']) . ')',
+                    ];
+                }
+                return [
+                    'plain' => $wrapCompound($nPlain) . '/' . $wrapCompound($dPlain),
+                    'html' => e($wrapCompound($nPlain) . '/' . $wrapCompound($dPlain)),
+                ];
+            }
+            if ($tag === 'sSup') {
+                $base = $convert($childByLocal($el, 'e'));
+                $sup = $convert($childByLocal($el, 'sup'));
+                $bPlain = trim($base['plain']);
+                $sPlain = trim($sup['plain']);
+                if ($sPlain === '') return $base;
+                $uSup = $toScriptChars($sPlain, $supMap);
+                return [
+                    'plain' => $uSup !== null ? ($bPlain . $uSup) : ($bPlain . '^' . $wrapCompound($sPlain)),
+                    'html' => trim($base['html']) . '<sup>' . trim($sup['html']) . '</sup>',
+                ];
+            }
+            if ($tag === 'sSub') {
+                $base = $convert($childByLocal($el, 'e'));
+                $sub = $convert($childByLocal($el, 'sub'));
+                $bPlain = trim($base['plain']);
+                $sPlain = trim($sub['plain']);
+                if ($sPlain === '') return $base;
+                $uSub = $toScriptChars($sPlain, $subMap);
+                return [
+                    'plain' => $uSub !== null ? ($bPlain . $uSub) : ($bPlain . '_' . $wrapCompound($sPlain)),
+                    'html' => trim($base['html']) . '<sub>' . trim($sub['html']) . '</sub>',
+                ];
+            }
+            if ($tag === 'sSubSup') {
+                $base = $convert($childByLocal($el, 'e'));
+                $sub = $convert($childByLocal($el, 'sub'));
+                $sup = $convert($childByLocal($el, 'sup'));
+                $bPlain = trim($base['plain']);
+                $subPlain = trim($sub['plain']);
+                $supPlain = trim($sup['plain']);
+                $uSub = $subPlain !== '' ? ($toScriptChars($subPlain, $subMap) ?? '_' . $wrapCompound($subPlain)) : '';
+                $uSup = $supPlain !== '' ? ($toScriptChars($supPlain, $supMap) ?? '^' . $wrapCompound($supPlain)) : '';
+                return [
+                    'plain' => $bPlain . $uSub . $uSup,
+                    'html' => trim($base['html'])
+                        . (trim($sub['html']) !== '' ? '<sub>' . trim($sub['html']) . '</sub>' : '')
+                        . (trim($sup['html']) !== '' ? '<sup>' . trim($sup['html']) . '</sup>' : ''),
+                ];
+            }
+            if ($tag === 'rad') {
+                $deg = $convert($childByLocal($el, 'deg'));
+                $expr = $convert($childByLocal($el, 'e'));
+                $dPlain = trim($deg['plain']);
+                $ePlain = trim($expr['plain']);
+                $bodyPlain = mb_strlen($ePlain) > 1 && preg_match('/[\s+\-*\/×÷:=]/u', $ePlain) ? "({$ePlain})" : $ePlain;
+                $bodyHtml = trim($expr['html']) !== $ePlain || $bodyPlain === $ePlain ? trim($expr['html']) : '(' . trim($expr['html']) . ')';
+                if ($dPlain !== '' && $dPlain !== '2') {
+                    $uDeg = $toScriptChars($dPlain, $supMap);
+                    return [
+                        'plain' => ($uDeg ?? "({$dPlain})") . '√' . $bodyPlain,
+                        'html' => '<sup>' . trim($deg['html']) . '</sup>√' . $bodyHtml,
+                    ];
+                }
+                return ['plain' => '√' . $bodyPlain, 'html' => '√' . $bodyHtml];
+            }
+            if ($tag === 'd') {
+                $dPr = $childByLocal($el, 'dPr');
+                $begNode = $dPr ? $childByLocal($dPr, 'begChr') : null;
+                $endNode = $dPr ? $childByLocal($dPr, 'endChr') : null;
+                $sepNode = $dPr ? $childByLocal($dPr, 'sepChr') : null;
+                $beg = $begNode ? ($begNode->attributes->getNamedItem('val')?->nodeValue ?? '(') : '(';
+                $end = $endNode ? ($endNode->attributes->getNamedItem('val')?->nodeValue ?? ')') : ')';
+                $sep = $sepNode ? ($sepNode->attributes->getNamedItem('val')?->nodeValue ?? '|') : '|';
+                $eNodes = $childrenByLocal($el, 'e');
+                $pParts = [];
+                $hParts = [];
+                foreach ($eNodes as $eNode) {
+                    $c = $convert($eNode);
+                    $pParts[] = trim($c['plain']);
+                    $hParts[] = trim($c['html']);
+                }
+                return [
+                    'plain' => $beg . implode($sep, $pParts) . $end,
+                    'html' => e($beg) . implode(e($sep), $hParts) . e($end),
+                ];
+            }
+            if ($tag === 'nary') {
+                $nPr = $childByLocal($el, 'naryPr');
+                $chrNode = $nPr ? $childByLocal($nPr, 'chr') : null;
+                $chr = $chrNode ? ($chrNode->attributes->getNamedItem('val')?->nodeValue ?: '∫') : '∫';
+                $sub = $convert($childByLocal($el, 'sub'));
+                $sup = $convert($childByLocal($el, 'sup'));
+                $expr = $convert($childByLocal($el, 'e'));
+                $subP = trim($sub['plain']);
+                $supP = trim($sup['plain']);
+                return [
+                    'plain' => trim($chr . ($subP !== '' ? '_' . $wrapCompound($subP) : '') . ($supP !== '' ? '^' . $wrapCompound($supP) : '') . ' ' . trim($expr['plain'])),
+                    'html' => e($chr)
+                        . (trim($sub['html']) !== '' ? '<sub>' . trim($sub['html']) . '</sub>' : '')
+                        . (trim($sup['html']) !== '' ? '<sup>' . trim($sup['html']) . '</sup>' : '')
+                        . ' ' . trim($expr['html']),
+                ];
+            }
+            if ($tag === 'func') {
+                $fName = $convert($childByLocal($el, 'fName'));
+                $expr = $convert($childByLocal($el, 'e'));
+                return [
+                    'plain' => trim(trim($fName['plain']) . ' ' . trim($expr['plain'])),
+                    'html' => trim(trim($fName['html']) . ' ' . trim($expr['html'])),
+                ];
+            }
+            if ($tag === 'limLow' || $tag === 'limUpp') {
+                $expr = $convert($childByLocal($el, 'e'));
+                $lim = $convert($childByLocal($el, 'lim'));
+                return [
+                    'plain' => trim($expr['plain']) . '(' . trim($lim['plain']) . ')',
+                    'html' => trim($expr['html']) . ($tag === 'limLow' ? '<sub>' : '<sup>') . trim($lim['html']) . ($tag === 'limLow' ? '</sub>' : '</sup>'),
+                ];
+            }
+            if ($tag === 'm') {
+                $rowsPlain = [];
+                $rowsHtml = [];
+                foreach ($childrenByLocal($el, 'mr') as $mr) {
+                    $cPlain = [];
+                    $cHtml = [];
+                    foreach ($childrenByLocal($mr, 'e') as $eNode) {
+                        $c = $convert($eNode);
+                        $cPlain[] = trim($c['plain']);
+                        $cHtml[] = trim($c['html']);
+                    }
+                    $rowsPlain[] = implode(', ', $cPlain);
+                    $rowsHtml[] = implode(', ', $cHtml);
+                }
+                return ['plain' => implode('; ', $rowsPlain), 'html' => implode('; ', $rowsHtml)];
+            }
+
+            $p = '';
+            $h = '';
+            foreach ($el->childNodes as $c) {
+                $part = $convert($c);
+                $p .= $part['plain'];
+                $h .= $part['html'];
+            }
+            return ['plain' => $p, 'html' => $h];
+        };
+
+        return $convert($node);
     }
 
     private function extractAndStoreZipImage(ZipArchive $zip, string $zipMemberPath, array &$cache): ?string
