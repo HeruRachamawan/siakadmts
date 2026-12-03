@@ -306,11 +306,12 @@
         .q-side-layout-table td {
             border: none !important;
             padding: 0;
-            vertical-align: middle;
+            vertical-align: bottom;
         }
         .q-side-text-cell {
             text-align: left;
             padding-right: 8px !important;
+            padding-bottom: 2px !important;
         }
         .q-side-text-cell.is-img-left {
             padding-right: 0 !important;
@@ -320,17 +321,18 @@
             margin: 0 0 3px 0;
         }
         .q-side-img-cell {
-            width: 36%;
+            width: 1%;
+            white-space: nowrap;
             text-align: right;
-            vertical-align: middle !important;
+            vertical-align: bottom !important;
         }
         .q-side-img-cell.is-img-left {
             text-align: left;
         }
         img.q-img.q-img-side {
             display: inline-block !important;
-            max-width: 100% !important;
-            max-height: 88px !important;
+            max-width: 140px;
+            max-height: 75px;
             width: auto;
             height: auto;
             margin: 0 !important;
@@ -338,7 +340,20 @@
             padding: 0 !important;
         }
         body.density-normal img.q-img.q-img-side {
-            max-height: 110px !important;
+            max-width: 165px;
+            max-height: 95px;
+        }
+        body.img-size-small .q-img:not(.q-img-side) {
+            max-height: 60px !important;
+        }
+        body.img-size-small img.q-img.q-img-side {
+            max-height: 48px !important;
+        }
+        body.img-size-large .q-img:not(.q-img-side) {
+            max-height: 165px !important;
+        }
+        body.img-size-large img.q-img.q-img-side {
+            max-height: 120px !important;
         }
 
         /* KHUSUS BAHASA ARAB: MODE RTL (NOMOR, SOAL, KOLOM, DAN OPSI DARI KANAN KE KIRI) */
@@ -770,6 +785,14 @@
                     <button type="button" class="btn-tool {{ $layout === '1col' ? 'active' : '' }}" id="btn-layout-1" onclick="setLayout('1col')">1 Kolom</button>
                 </div>
 
+                <!-- Global Image Size Toggle -->
+                <div class="toolbar-group">
+                    <span class="group-label">Gambar:</span>
+                    <button type="button" class="btn-tool" id="btn-img-small" onclick="setImageSize('small')">Kecil</button>
+                    <button type="button" class="btn-tool active" id="btn-img-normal" onclick="setImageSize('normal')">Normal</button>
+                    <button type="button" class="btn-tool" id="btn-img-large" onclick="setImageSize('large')">Besar</button>
+                </div>
+
                 @if ($isArabicSubject)
                     <!-- Khusus Bahasa Arab: Kontrol RTL, Angka, & Label Opsi -->
                     <div class="toolbar-group">
@@ -1024,9 +1047,11 @@
                 $imgPos = in_array($q->image_position ?? 'below', ['below', 'right', 'left', 'above'], true)
                     ? ($q->image_position ?? 'below')
                     : 'below';
+                $customH = !empty($q->image_height) ? max(25, min(300, intval($q->image_height))) : null;
+                $customAttr = $customH ? (' data-custom-height="' . $customH . '" style="max-height: ' . $customH . 'px !important; width: auto !important; max-width: none !important;"') : '';
 
                 if ($imgUrl && in_array($imgPos, ['right', 'left'], true)) {
-                    $imgTag = '<img src="' . e($imgUrl) . '" class="q-img q-img-side" alt="Stimulus No ' . e($q->question_number) . '">';
+                    $imgTag = '<img src="' . e($imgUrl) . '" class="q-img q-img-side"' . $customAttr . ' alt="Stimulus No ' . e($q->question_number) . '">';
                     $leftTdClass = $imgPos === 'left' ? ' is-img-left' : '';
                     $textCell = '<td class="q-side-text-cell' . $leftTdClass . '"><div class="q-side-text-inner" dir="auto">' . $textHtml . '</div></td>';
                     $imgCell = '<td class="q-side-img-cell' . $leftTdClass . '">' . $imgTag . '</td>';
@@ -1038,7 +1063,7 @@
                 }
 
                 $imgTag = $imgUrl
-                    ? '<img src="' . e($imgUrl) . '" class="q-img' . ($imgPos === 'above' ? ' q-img-above' : '') . '" alt="Stimulus No ' . e($q->question_number) . '">'
+                    ? '<img src="' . e($imgUrl) . '" class="q-img' . ($imgPos === 'above' ? ' q-img-above' : '') . '"' . $customAttr . ' alt="Stimulus No ' . e($q->question_number) . '">'
                     : '';
 
                 if ($imgUrl && $imgPos === 'above') {
@@ -1681,6 +1706,18 @@
             }
         }
 
+        function setImageSize(mode) {
+            ['small', 'normal', 'large'].forEach(m => {
+                document.body.classList.remove('img-size-' + m);
+                const b = document.getElementById('btn-img-' + m);
+                if (b) b.classList.remove('active');
+            });
+            document.body.classList.add('img-size-' + mode);
+            document.body.dataset.imgSize = mode;
+            const activeBtn = document.getElementById('btn-img-' + mode);
+            if (activeBtn) activeBtn.classList.add('active');
+        }
+
         function setArabicRtl(enable) {
             const btnOn = document.getElementById('btn-rtl-on');
             const btnOff = document.getElementById('btn-rtl-off');
@@ -1838,16 +1875,23 @@
                         });
                         img.setAttribute('src', fileName);
                     }
+                    const customPx = parseInt(img.getAttribute('data-custom-height') || '0', 10);
+                    const globalSize = document.body.dataset.imgSize || 'normal';
                     if (img.classList.contains('q-img-side')) {
-                        img.style.maxWidth = '100%';
-                        img.style.maxHeight = '85pt';
+                        const sideH = customPx > 0 ? customPx : (globalSize === 'small' ? 48 : (globalSize === 'large' ? 120 : 75));
+                        img.style.maxWidth = '140pt';
+                        img.style.maxHeight = Math.round(sideH * 0.75) + 'pt';
+                        img.style.width = 'auto';
                         img.style.height = 'auto';
                         img.style.display = 'inline-block';
                         img.style.margin = '0';
                         img.style.border = 'none';
                         img.style.padding = '0';
                     } else {
+                        const blockH = customPx > 0 ? customPx : (globalSize === 'small' ? 60 : (globalSize === 'large' ? 165 : (document.body.classList.contains('density-compact') ? 100 : 140)));
                         img.style.maxWidth = '95%';
+                        img.style.maxHeight = Math.round(blockH * 0.75) + 'pt';
+                        img.style.width = 'auto';
                         img.style.height = 'auto';
                         img.style.display = 'block';
                         img.style.margin = img.classList.contains('q-img-above') ? '0 0 4pt 0' : '4pt 0 4pt 15pt';
@@ -1885,8 +1929,8 @@
                     tbl.style.breakInside = 'avoid';
                     tbl.querySelectorAll('td').forEach(c => {
                         c.style.border = 'none';
-                        c.style.verticalAlign = 'middle';
-                        c.style.padding = '0';
+                        c.style.verticalAlign = 'bottom';
+                        c.style.padding = c.classList.contains('q-side-img-cell') ? '0' : '0 6pt 2pt 6pt';
                     });
                 });
 

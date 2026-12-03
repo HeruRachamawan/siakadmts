@@ -1565,7 +1565,7 @@ class ExamDocxService
         return $xml;
     }
 
-    private function tryBuildQuestionImageXml(string $questionImage, array &$mediaFiles, int &$nextRelNum, int $maxW = 360, bool $isRtl = false): string
+    private function tryBuildQuestionImageXml(string $questionImage, array &$mediaFiles, int &$nextRelNum, int $maxW = 360, bool $isRtl = false, ?int $customHeightPx = null): string
     {
         $relPath = ltrim(preg_replace('/^(\/?storage\/)+/', '', $questionImage), '/');
         $fullImgPath = storage_path('app/public/' . $relPath);
@@ -1583,9 +1583,13 @@ class ExamDocxService
             return '';
         }
         $imgInfo = @getimagesize($fullImgPath);
-        $pxW = $imgInfo[0] ?? 400;
-        $pxH = $imgInfo[1] ?? 240;
-        $scale = $pxW > $maxW ? ($maxW / $pxW) : 1;
+        $pxW = max(1, intval($imgInfo[0] ?? 400));
+        $pxH = max(1, intval($imgInfo[1] ?? 240));
+        $scale = $pxW > $maxW ? ($maxW / $pxW) : 1.0;
+        if ($customHeightPx !== null && $customHeightPx > 0) {
+            $hScale = $customHeightPx / $pxH;
+            $scale = min($hScale, $maxW / $pxW);
+        }
         $emuW = intval(round($pxW * $scale * 9525));
         $emuH = intval(round($pxH * $scale * 9525));
         $rId = 'rId' . ($nextRelNum++);
@@ -1622,15 +1626,16 @@ class ExamDocxService
             $textParasXml .= '<w:p><w:pPr>' . $bidiXml . '<w:spacing w:before="80" w:after="40"/>' . $indent . '</w:pPr>' . $prefixRun . $runsXml . '</w:p>';
         }
 
+        $customImgH = !empty($q->image_height) ? max(25, min(300, intval($q->image_height))) : null;
         $imgXml = !empty($q->question_image)
-            ? $this->tryBuildQuestionImageXml($q->question_image, $mediaFiles, $nextRelNum, in_array($imgPos, ['right', 'left'], true) ? 180 : 450, $isArabicSubject)
+            ? $this->tryBuildQuestionImageXml($q->question_image, $mediaFiles, $nextRelNum, in_array($imgPos, ['right', 'left'], true) ? 180 : 450, $isArabicSubject, $customImgH)
             : '';
 
         if ($imgXml !== '' && $imgPos === 'above') {
             $xml .= $imgXml . $textParasXml;
         } elseif ($imgXml !== '' && in_array($imgPos, ['right', 'left'], true)) {
-            $textCell = '<w:tc><w:tcPr><w:tcW w:w="6200" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>' . $textParasXml . '</w:tc>';
-            $imgCell = '<w:tc><w:tcPr><w:tcW w:w="2800" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>' . $imgXml . '</w:tc>';
+            $textCell = '<w:tc><w:tcPr><w:tcW w:w="6200" w:type="dxa"/><w:vAlign w:val="bottom"/></w:tcPr>' . $textParasXml . '</w:tc>';
+            $imgCell = '<w:tc><w:tcPr><w:tcW w:w="2800" w:type="dxa"/><w:vAlign w:val="bottom"/></w:tcPr>' . $imgXml . '</w:tc>';
             $xml .= '<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>'
                 . '<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>'
                 . '</w:tblBorders></w:tblPr><w:tr>'

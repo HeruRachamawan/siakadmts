@@ -16,6 +16,7 @@ class ExamQuestion extends Model
         'question_text',
         'question_image',
         'image_position',
+        'image_height',
         'options',
         'correct_answer',
         'score_weight',
@@ -34,6 +35,7 @@ class ExamQuestion extends Model
 
     protected $casts = [
         'question_number' => 'integer',
+        'image_height' => 'integer',
         'score_weight' => 'float',
         'options' => 'array',
         'telaah_materi' => 'array',

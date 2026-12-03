@@ -630,6 +630,7 @@ class ExamBankController extends Controller
             'questions.*.question_text' => 'nullable|string',
             'questions.*.question_image' => 'nullable|string|max:255',
             'questions.*.image_position' => 'nullable|string|in:below,right,left,above',
+            'questions.*.image_height' => 'nullable|integer|min:25|max:300',
             'questions.*.options' => 'nullable',
             'questions.*.correct_answer' => 'nullable|string|max:2000',
             'questions.*.score_weight' => 'nullable|numeric|min:0.1',
@@ -665,6 +666,7 @@ class ExamBankController extends Controller
                         'question_text' => $qData['question_text'] ?? null,
                         'question_image' => $qData['question_image'] ?? null,
                         'image_position' => $qData['image_position'] ?? 'below',
+                        'image_height' => isset($qData['image_height']) ? intval($qData['image_height']) : null,
                         'options' => $options,
                         'correct_answer' => !empty($qData['correct_answer'])
                             ? (in_array($qData['question_type'], ['essay', 'short_answer']) ? trim($qData['correct_answer']) : trim(strtoupper($qData['correct_answer'])))
@@ -1376,6 +1378,7 @@ class ExamBankController extends Controller
             'questions.*.question_text' => 'nullable|string',
             'questions.*.question_image' => 'nullable|string|max:500',
             'questions.*.image_position' => 'nullable|string|in:below,right,left,above',
+            'questions.*.image_height' => 'nullable|integer|min:25|max:300',
             'questions.*.options' => 'nullable|array',
             'questions.*.correct_answer' => 'nullable|string|max:5000',
             'questions.*.score_weight' => 'nullable|numeric|min:0.1|max:100',
@@ -1404,6 +1407,7 @@ class ExamBankController extends Controller
                         'question_text' => $item['question_text'] ?? null,
                         'question_image' => $item['question_image'] ?? null,
                         'image_position' => $item['image_position'] ?? 'below',
+                        'image_height' => isset($item['image_height']) ? intval($item['image_height']) : null,
                         'options' => $item['options'] ?? null,
                         'correct_answer' => $item['correct_answer'] ?? null,
                         'score_weight' => floatval($item['score_weight'] ?? 1.00),

@@ -1368,33 +1368,67 @@
                 </div>
                 <div
                   class="gap-3"
-                  :class="blk.q.question_image && (blk.q.image_position === 'right' || blk.q.image_position === 'left') ? 'flex items-center justify-between' : 'space-y-1.5'"
+                  :class="blk.q.question_image && (blk.q.image_position === 'right' || blk.q.image_position === 'left') ? 'flex items-end justify-between' : 'space-y-1.5'"
                 >
                   <div v-if="blk.q.question_image && blk.q.image_position === 'above'" class="pb-1">
-                    <img :src="getStorageUrl(blk.q.question_image)" class="max-h-36 rounded-lg border border-slate-200 object-contain bg-slate-50 p-1" alt="Gambar soal" />
+                    <img
+                      :src="getStorageUrl(blk.q.question_image)"
+                      :style="{ maxHeight: (blk.q.image_height || 110) + 'px' }"
+                      class="rounded-lg border border-slate-200 object-contain bg-slate-50 p-1"
+                      alt="Gambar soal"
+                    />
                   </div>
-                  <div v-if="blk.q.question_image && blk.q.image_position === 'left'" class="shrink-0 max-w-[38%]">
-                    <img :src="getStorageUrl(blk.q.question_image)" class="max-h-28 rounded-lg object-contain" alt="Gambar soal" />
+                  <div v-if="blk.q.question_image && blk.q.image_position === 'left'" class="shrink-0 max-w-[40%]">
+                    <img
+                      :src="getStorageUrl(blk.q.question_image)"
+                      :style="{ maxHeight: (blk.q.image_height || 80) + 'px' }"
+                      class="rounded-lg object-contain"
+                      alt="Gambar soal"
+                    />
                   </div>
                   <div class="flex-1 min-w-0 text-slate-800 leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_table]:text-[11px] [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1" v-html="blk.q.question_text || '<i>(Soal gambar / teks kosong)</i>'"></div>
-                  <div v-if="blk.q.question_image && blk.q.image_position === 'right'" class="shrink-0 max-w-[38%]">
-                    <img :src="getStorageUrl(blk.q.question_image)" class="max-h-28 rounded-lg object-contain" alt="Gambar soal" />
+                  <div v-if="blk.q.question_image && blk.q.image_position === 'right'" class="shrink-0 max-w-[40%]">
+                    <img
+                      :src="getStorageUrl(blk.q.question_image)"
+                      :style="{ maxHeight: (blk.q.image_height || 80) + 'px' }"
+                      class="rounded-lg object-contain"
+                      alt="Gambar soal"
+                    />
                   </div>
                   <div v-if="blk.q.question_image && (!blk.q.image_position || blk.q.image_position === 'below')" class="pt-1">
-                    <img :src="getStorageUrl(blk.q.question_image)" class="max-h-40 rounded-lg border border-slate-200 object-contain bg-slate-50 p-1" alt="Gambar soal" />
+                    <img
+                      :src="getStorageUrl(blk.q.question_image)"
+                      :style="{ maxHeight: (blk.q.image_height || 120) + 'px' }"
+                      class="rounded-lg border border-slate-200 object-contain bg-slate-50 p-1"
+                      alt="Gambar soal"
+                    />
                   </div>
                 </div>
                 <div v-if="blk.q.question_image" class="pt-1 flex items-center gap-2 flex-wrap">
                   <label class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600">
-                    <span>Posisi Gambar:</span>
+                    <span>Posisi:</span>
                     <select
                       v-model="blk.q.image_position"
                       class="px-2 py-0.5 rounded-md border border-slate-300 bg-white text-[10px] font-bold text-slate-700 focus:ring-1 focus:ring-indigo-400"
                     >
-                      <option value="below">Di Bawah Teks</option>
-                      <option value="right">Sejajar Kanan Teks</option>
-                      <option value="left">Sejajar Kiri Teks</option>
-                      <option value="above">Di Atas Teks</option>
+                      <option value="below">Di Bawah</option>
+                      <option value="right">Sejajar Kanan</option>
+                      <option value="left">Sejajar Kiri</option>
+                      <option value="above">Di Atas</option>
+                    </select>
+                  </label>
+                  <label class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600">
+                    <span>Ukuran:</span>
+                    <select
+                      :value="blk.q.image_height ?? ''"
+                      @change="blk.q.image_height = $event.target.value ? Number($event.target.value) : null"
+                      class="px-2 py-0.5 rounded-md border border-slate-300 bg-white text-[10px] font-bold text-slate-700 focus:ring-1 focus:ring-indigo-400"
+                    >
+                      <option value="">Otomatis</option>
+                      <option :value="45">Sangat Kecil (45px)</option>
+                      <option :value="65">Kecil (65px)</option>
+                      <option :value="90">Sedang (90px)</option>
+                      <option :value="120">Besar (120px)</option>
                     </select>
                   </label>
                   <button
@@ -2157,31 +2191,64 @@
               placeholder="Tuliskan rumusan butir soal secara jelas, lugas, dan tegas di sini..."
             />
 
-            <!-- Image Preview & Position Control -->
-            <div v-if="activeQuestions[currentQuestionIndex].question_image" class="flex flex-wrap items-center gap-3 pt-1">
-              <div class="relative inline-block border border-slate-200 rounded-lg p-1 bg-slate-50">
-                <img :src="getStorageUrl(activeQuestions[currentQuestionIndex].question_image)" class="max-h-36 sm:max-h-48 rounded object-contain" alt="Stimulus" />
+            <!-- Image Preview, Position & Size Control -->
+            <div v-if="activeQuestions[currentQuestionIndex].question_image" class="flex flex-wrap items-start gap-4 pt-1">
+              <div class="relative inline-block border border-slate-200 rounded-lg p-1.5 bg-slate-50">
+                <img
+                  :src="getStorageUrl(activeQuestions[currentQuestionIndex].question_image)"
+                  :style="{ maxHeight: (activeQuestions[currentQuestionIndex].image_height || 120) + 'px' }"
+                  class="rounded object-contain transition-all"
+                  alt="Stimulus"
+                />
                 <button
                   type="button"
-                  @click="activeQuestions[currentQuestionIndex].question_image = null"
+                  @click="activeQuestions[currentQuestionIndex].question_image = null; activeQuestions[currentQuestionIndex].image_height = null"
                   class="absolute -top-2 -right-2 p-1 bg-rose-600 text-white rounded-full shadow hover:bg-rose-700 transition"
                   title="Hapus gambar"
                 >
                   <X class="w-3 h-3" />
                 </button>
               </div>
-              <div class="space-y-1">
-                <label class="block text-[11px] font-bold text-slate-600">Posisi Gambar di Naskah Soal:</label>
-                <select
-                  v-model="activeQuestions[currentQuestionIndex].image_position"
-                  class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:ring-2 focus:ring-emerald-400 focus:border-emerald-500"
-                >
-                  <option value="below">Di Bawah Teks Soal</option>
-                  <option value="right">Sejajar di Kanan Teks</option>
-                  <option value="left">Sejajar di Kiri Teks</option>
-                  <option value="above">Di Atas Teks Soal</option>
-                </select>
-                <p class="text-[10px] text-slate-400 max-w-xs">Pilih <strong>Sejajar di Kanan Teks</strong> untuk format teks dan gambar menyamping dalam satu baris.</p>
+              <div class="space-y-2 min-w-[220px]">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Posisi Gambar di Naskah Soal:</label>
+                  <select
+                    v-model="activeQuestions[currentQuestionIndex].image_position"
+                    class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:ring-2 focus:ring-emerald-400 focus:border-emerald-500"
+                  >
+                    <option value="below">Di Bawah Teks Soal</option>
+                    <option value="right">Sejajar di Kanan Teks</option>
+                    <option value="left">Sejajar di Kiri Teks</option>
+                    <option value="above">Di Atas Teks Soal</option>
+                  </select>
+                </div>
+                <div>
+                  <div class="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1">
+                    <span>Ukuran Tinggi Gambar:</span>
+                    <span class="text-emerald-700">{{ activeQuestions[currentQuestionIndex].image_height ? activeQuestions[currentQuestionIndex].image_height + ' px' : 'Otomatis' }}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="30"
+                    max="220"
+                    step="5"
+                    :value="activeQuestions[currentQuestionIndex].image_height || 90"
+                    @input="activeQuestions[currentQuestionIndex].image_height = Number($event.target.value)"
+                    class="w-full accent-emerald-600 cursor-pointer"
+                  />
+                  <div class="flex flex-wrap gap-1 mt-1">
+                    <button
+                      v-for="preset in [{ label: 'Kecil 45px', val: 45 }, { label: 'Sedang 70px', val: 70 }, { label: 'Normal 100px', val: 100 }, { label: 'Besar 140px', val: 140 }, { label: 'Otomatis', val: null }]"
+                      :key="String(preset.val)"
+                      type="button"
+                      @click="activeQuestions[currentQuestionIndex].image_height = preset.val"
+                      class="px-2 py-0.5 rounded border text-[10px] font-bold transition cursor-pointer"
+                      :class="activeQuestions[currentQuestionIndex].image_height === preset.val ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
+                    >
+                      {{ preset.label }}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -3733,6 +3800,7 @@ const mergeMatchingPreviewToMatrix = (items) => {
     question_text: firstItem.options?.stimulus || '<p>Pasangkan pernyataan di Kolom A dengan jawaban yang sesuai di Kolom B!</p>',
     question_image: firstItem.question_image || null,
     image_position: firstItem.image_position || 'below',
+    image_height: firstItem.image_height ?? null,
     options: { mode: 'matrix', pairs },
     correct_answer: pairs.map((p, i) => `${i + 1}-${p.key}`).join(', '),
     score_weight: firstItem.score_weight || 3.0,
@@ -3763,6 +3831,7 @@ const splitMatrixPreviewToSingle = (q) => {
       question_text: leftClean ? `<p>${leftClean}</p>` : '<p>-</p>',
       question_image: idx === 0 ? (q.question_image || null) : null,
       image_position: idx === 0 ? (q.image_position || 'below') : 'below',
+      image_height: idx === 0 ? (q.image_height ?? null) : null,
       options: {
         mode: 'single',
         right_text: String(p.right || '').trim(),
@@ -5182,6 +5251,9 @@ const openEditor = async (packageId) => {
       activeQuestions.value.forEach(q => {
         if (!q.image_position) {
           q.image_position = 'below';
+        }
+        if (q.image_height === undefined) {
+          q.image_height = null;
         }
         if (q.options && typeof q.options === 'object' && !Array.isArray(q.options)) {
           if (q.options.E !== undefined && q.options.E === '' && (!q.correct_answer || !q.correct_answer.includes('E'))) {
