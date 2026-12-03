@@ -11,7 +11,9 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -747,11 +749,15 @@ class ExamBankController extends Controller
         $this->authorizePackageAccess($request, $package);
 
         $request->validate([
-            'image' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:3072'
+            'image' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:5120'
         ]);
 
         $file = $request->file('image');
-        $filename = 'soal_' . $package->id . '_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+        $ext = strtolower((string) ($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'png'));
+        if (!in_array($ext, ['jpeg', 'jpg', 'png', 'webp', 'gif'], true)) {
+            $ext = 'png';
+        }
+        $filename = 'soal_' . $package->id . '_' . time() . '_' . Str::random(8) . '.' . $ext;
         $path = $file->storeAs('exam-questions', $filename, 'public');
 
         return response()->json([
@@ -760,6 +766,183 @@ class ExamBankController extends Controller
             'url' => Storage::url($path),
             'filename' => $path
         ]);
+    }
+
+    /**
+     * Download an image from a pasted HTTPS URL (e.g. Google Docs clipboard HTML) and store locally.
+     */
+    public function uploadImageFromUrl(Request $request, $id)
+    {
+        $package = ExamPackage::findOrFail($id);
+        $this->authorizePackageAccess($request, $package);
+
+        $validated = $request->validate([
+            'url' => 'required|url|max:2048',
+        ]);
+
+        $currentUrl = trim((string) $validated['url']);
+        $maxBytes = 5242880; // 5 MB
+        $response = null;
+
+        try {
+            for ($hop = 0; $hop < 3; $hop++) {
+                $target = $this->resolveSafePublicHttpsUrl($currentUrl);
+                if ($target === null) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => 'URL gambar tidak diizinkan atau bukan HTTPS publik yang valid.',
+                    ], 422);
+                }
+
+                $curlOpts = [
+                    'allow_redirects' => false,
+                ];
+                if (defined('CURLOPT_RESOLVE')) {
+                    $curlOpts['curl'] = [
+                        CURLOPT_RESOLVE => ["{$target['host']}:{$target['port']}:{$target['ip']}"],
+                    ];
+                }
+
+                $res = Http::timeout(10)
+                    ->withHeaders([
+                        'Accept' => 'image/*',
+                        'User-Agent' => 'SIAKADMTS-ExamImporter/1.0',
+                    ])
+                    ->withOptions($curlOpts)
+                    ->get($currentUrl);
+
+                $status = $res->status();
+                if (in_array($status, [301, 302, 303, 307, 308], true)) {
+                    $location = trim((string) $res->header('Location'));
+                    if ($location === '') {
+                        break;
+                    }
+                    if (str_starts_with($location, '//')) {
+                        $location = 'https:' . $location;
+                    }
+                    $currentUrl = $location;
+                    continue;
+                }
+
+                $response = $res;
+                break;
+            }
+
+            if (!$response || !$response->successful()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Gambar dari URL tidak dapat diunduh (mungkin memerlukan login atau sudah kedaluwarsa).',
+                ], 422);
+            }
+
+            $contentLength = intval($response->header('Content-Length') ?? 0);
+            if ($contentLength > $maxBytes) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Ukuran gambar melebihi batas 5 MB.',
+                ], 422);
+            }
+
+            $bytes = $response->body();
+            if ($bytes === '' || strlen($bytes) > $maxBytes) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Isi gambar kosong atau melebihi batas 5 MB.',
+                ], 422);
+            }
+
+            $imgInfo = @getimagesizefromstring($bytes);
+            $mimeMap = [
+                IMAGETYPE_JPEG => 'jpg',
+                IMAGETYPE_PNG => 'png',
+                IMAGETYPE_GIF => 'gif',
+                IMAGETYPE_WEBP => 'webp',
+            ];
+            $imgType = is_array($imgInfo) ? ($imgInfo[2] ?? null) : null;
+            if (!$imgType || !isset($mimeMap[$imgType])) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Konten URL bukan file gambar yang didukung (JPG, PNG, GIF, WEBP).',
+                ], 422);
+            }
+
+            $ext = $mimeMap[$imgType];
+            $filename = 'soal_' . $package->id . '_' . time() . '_' . Str::random(10) . '.' . $ext;
+            $path = 'exam-questions/' . $filename;
+            Storage::disk('public')->put($path, $bytes);
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Gambar berhasil diunduh dan disimpan.',
+                'url' => Storage::url($path),
+                'filename' => $path,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal mengunduh gambar dari URL.',
+            ], 422);
+        }
+    }
+
+    /**
+     * Validate that a URL uses public HTTPS and resolves only to non-private, non-reserved IP addresses.
+     */
+    private function resolveSafePublicHttpsUrl(string $url): ?array
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return null;
+        }
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
+        $port = isset($parts['port']) ? intval($parts['port']) : 443;
+
+        if ($scheme !== 'https' || $host === '' || isset($parts['user']) || isset($parts['pass']) || $port !== 443) {
+            return null;
+        }
+        if ($host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return null;
+        }
+
+        $ips = [];
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            $ips[] = $host;
+        } else {
+            $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+            if (is_array($records)) {
+                foreach ($records as $rec) {
+                    if (!empty($rec['ip'])) {
+                        $ips[] = $rec['ip'];
+                    } elseif (!empty($rec['ipv6'])) {
+                        $ips[] = $rec['ipv6'];
+                    }
+                }
+            }
+            if (empty($ips)) {
+                $v4List = @gethostbynamel($host);
+                if (is_array($v4List)) {
+                    $ips = array_merge($ips, $v4List);
+                }
+            }
+        }
+
+        $ips = array_values(array_unique(array_filter($ips)));
+        if (empty($ips)) {
+            return null;
+        }
+
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return null;
+            }
+        }
+
+        return [
+            'host' => $host,
+            'port' => $port,
+            'ip' => $ips[0],
+        ];
     }
 
     /**

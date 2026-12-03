@@ -266,12 +266,23 @@ class ExamDocxService
                     'from_plain_text' => true,
                 ];
             } else {
+                $singleImg = null;
+                $singleNeedsImg = false;
+                foreach ($rows[0] as $c) {
+                    if ($singleImg === null && !empty($c['image'])) {
+                        $singleImg = $c['image'];
+                    }
+                    if (!empty($c['needs_image'])) {
+                        $singleNeedsImg = true;
+                    }
+                }
                 $singleText = trim(implode($fallbackJoin, array_map(fn($c) => $c['text'], $rows[0])));
                 $blocks[] = [
                     'kind' => 'paragraph',
                     'text' => $singleText,
                     'html' => $singleText !== '' ? e($singleText) : '',
-                    'image' => null,
+                    'image' => $singleImg,
+                    'needs_image' => $singleNeedsImg,
                 ];
             }
             $rows = [];
@@ -291,11 +302,13 @@ class ExamDocxService
                 $rawCells = explode('|', trim($clean, '|'));
                 $rowCells = [];
                 foreach ($rawCells as $cellStr) {
-                    $cText = trim($cellStr);
+                    $tok = $this->extractPastedImageTokens(trim($cellStr));
+                    $cText = $tok['text'];
                     $rowCells[] = [
                         'text' => $cText,
                         'html' => $cText !== '' ? '<p>' . e($cText) . '</p>' : '',
-                        'image' => null,
+                        'image' => $tok['image'],
+                        'needs_image' => $tok['needs_image'],
                     ];
                 }
                 if (!empty($rowCells)) {
@@ -328,11 +341,13 @@ class ExamDocxService
                     $flushBufferedTable($pendingPipeRows, ' | ');
                     $rowCells = [];
                     foreach ($rawTabCells as $cellStr) {
-                        $cText = trim($cellStr);
+                        $tok = $this->extractPastedImageTokens(trim($cellStr));
+                        $cText = $tok['text'];
                         $rowCells[] = [
                             'text' => $cText,
                             'html' => $cText !== '' ? '<p>' . e($cText) . '</p>' : '',
-                            'image' => null,
+                            'image' => $tok['image'],
+                            'needs_image' => $tok['needs_image'],
                         ];
                     }
                     $pendingTabRows[] = $rowCells;
@@ -342,12 +357,15 @@ class ExamDocxService
 
             $flushBufferedTable($pendingPipeRows, ' | ');
             $flushBufferedTable($pendingTabRows, ' ');
-            $paraText = trim(preg_replace('/\t+/u', $isPgOptionTabLine ? '  ' : ' ', $noBidi));
+            $paraRaw = trim(preg_replace('/\t+/u', $isPgOptionTabLine ? '  ' : ' ', $noBidi));
+            $tok = $this->extractPastedImageTokens($paraRaw);
+            $paraText = $tok['text'];
             $blocks[] = [
                 'kind' => 'paragraph',
                 'text' => $paraText,
                 'html' => $paraText !== '' ? e($paraText) : '',
-                'image' => null,
+                'image' => $tok['image'],
+                'needs_image' => $tok['needs_image'],
             ];
         }
 
@@ -543,15 +561,37 @@ class ExamDocxService
             $line = $this->normalizeLeadingArabicDigits($rawLine);
             $html = trim((string) ($block['html'] ?? ''));
             $image = $block['image'] ?? null;
+            $needsImage = !empty($block['needs_image']);
 
-            if ($line === '' && !$image) {
+            if ($line === '' && !$image && !$needsImage) {
                 continue;
             }
 
-            // Attach standalone image line to active question
-            if ($line === '' && $image) {
-                if ($current && empty($current['question_image'])) {
-                    $current['question_image'] = $image;
+            // Attach standalone image line (or pending desktop-Word image marker) to active question or next question preamble
+            if ($line === '' && ($image || $needsImage)) {
+                $currentAlreadyHasOptions = $current
+                    && in_array($current['question_type'] ?? '', ['pg', 'pg_complex'], true)
+                    && count(array_filter($current['options'] ?? [], fn($v) => trim((string) $v) !== '')) >= 2;
+                if ($currentAlreadyHasOptions) {
+                    $flushCurrent();
+                }
+                if (!$current) {
+                    $inQuestionsArea = true;
+                    $nextNum = count($questions) + 1;
+                    $current = $this->initEmptyQuestion($nextNum, $currentType, '', '', $image);
+                    $current['question_text'] = '';
+                    $current['is_unnumbered_preamble'] = true;
+                    if ($needsImage && !$image) {
+                        $current['needs_image'] = true;
+                    }
+                    $lastTarget = 'question';
+                } else {
+                    if ($image && empty($current['question_image'])) {
+                        $current['question_image'] = $image;
+                        $current['needs_image'] = false;
+                    } elseif ($needsImage && empty($current['question_image'])) {
+                        $current['needs_image'] = true;
+                    }
                 }
                 continue;
             }
@@ -729,9 +769,11 @@ class ExamDocxService
 
                 $preambleHtml = '';
                 $preambleImg = null;
+                $preambleNeedsImg = false;
                 if ($current && !empty($current['is_unnumbered_preamble']) && empty(array_filter($current['options'] ?? [], fn($v) => trim((string) $v) !== ''))) {
                     $preambleHtml = trim((string) ($current['question_text'] ?? ''));
                     $preambleImg = $current['question_image'] ?? null;
+                    $preambleNeedsImg = !empty($current['needs_image']);
                     $current = null;
                 } else {
                     $flushCurrent();
@@ -742,6 +784,9 @@ class ExamDocxService
                 $qRestHtml = $this->stripNumberPrefixFromHtml($html, $qRestPlain);
 
                 $current = $this->initEmptyQuestion($qNum, $currentType, $qRestPlain, $qRestHtml, $image ?: $preambleImg);
+                if (($needsImage || $preambleNeedsImg) && empty($current['question_image'])) {
+                    $current['needs_image'] = true;
+                }
                 $lastTarget = 'question';
 
                 // Check if options A/B/C/D (or Arabic أ/ب/ج/د) happened to be on the exact same line after question text
@@ -839,6 +884,9 @@ class ExamDocxService
                 $inQuestionsArea = true;
                 $nextNum = count($questions) + 1;
                 $current = $this->initEmptyQuestion($nextNum, $currentType, $line, $html ?: e($line), $image);
+                if ($needsImage && empty($current['question_image'])) {
+                    $current['needs_image'] = true;
+                }
                 $current['is_unnumbered_preamble'] = true;
                 $lastTarget = 'question';
                 continue;
@@ -876,6 +924,9 @@ class ExamDocxService
                 }
                 if ($image && empty($current['question_image'])) {
                     $current['question_image'] = $image;
+                    $current['needs_image'] = false;
+                } elseif ($needsImage && empty($current['question_image'])) {
+                    $current['needs_image'] = true;
                 }
             }
         }
@@ -918,7 +969,9 @@ class ExamDocxService
                     $warnings[] = "No. {$q['question_number']}: Pilihan jawaban kurang dari 2 opsi.";
                 }
             }
-            if (trim(strip_tags((string) $q['question_text'])) === '' && empty($q['question_image'])) {
+            if (!empty($q['needs_image']) && empty($q['question_image'])) {
+                $warnings[] = "No. {$q['question_number']}: Gambar dari Word desktop tidak dapat diambil otomatis oleh browser — silakan tempel (Ctrl+V) atau pilih gambar pada kartu No. {$q['question_number']}.";
+            } elseif (trim(strip_tags((string) $q['question_text'])) === '' && empty($q['question_image'])) {
                 $warnings[] = "No. {$q['question_number']}: Teks soal masih kosong.";
             }
         }
@@ -2162,12 +2215,16 @@ class ExamDocxService
             $promptParts = [];
             $htmlParts = [];
             $rowImg = null;
+            $rowNeedsImg = false;
             $rowAnswer = null;
             foreach ($row as $cIdx => $cell) {
                 $t = trim((string) ($cell['text'] ?? ''));
                 $h = trim((string) ($cell['html'] ?? ''));
                 if ($rowImg === null && !empty($cell['image'])) {
                     $rowImg = $cell['image'];
+                }
+                if (!empty($cell['needs_image'])) {
+                    $rowNeedsImg = true;
                 }
                 if ($t === '' || preg_match('/^[…\.ـ_\-\s]{2,}$/u', $t)) {
                     continue;
@@ -2191,7 +2248,7 @@ class ExamDocxService
             }
 
             $promptPlain = trim(implode(' — ', $promptParts));
-            if ($promptPlain === '' && !$rowImg) {
+            if ($promptPlain === '' && !$rowImg && !$rowNeedsImg) {
                 continue;
             }
             if (!$qNum) {
@@ -2207,6 +2264,9 @@ class ExamDocxService
             }
 
             $qItem = $this->initEmptyQuestion($qNum, $questionType, $promptPlain, $promptHtml, $rowImg);
+            if ($rowNeedsImg && empty($qItem['question_image'])) {
+                $qItem['needs_image'] = true;
+            }
             if ($rowAnswer !== null) {
                 $qItem['correct_answer'] = $rowAnswer;
             }
@@ -3146,11 +3206,12 @@ class ExamDocxService
 
     private function initEmptyQuestion(int $qNum, string $type, string $plain, string $html, ?string $image): array
     {
-        return [
+        $qItem = [
             'question_number' => $qNum,
             'question_type' => $type,
             'question_text' => $html !== '' ? '<p>' . $html . '</p>' : '',
             'question_image' => $image,
+            'needs_image' => false,
             'options' => in_array($type, ['pg', 'pg_complex'], true)
                 ? ['A' => '', 'B' => '', 'C' => '', 'D' => '']
                 : null,
@@ -3162,6 +3223,41 @@ class ExamDocxService
             'cognitive_level' => $type === 'essay' ? 'L3' : (in_array($type, ['pg_complex', 'matching'], true) ? 'L2' : 'L1'),
             'difficulty_level' => $type === 'essay' ? 'sukar' : 'sedang',
             'matching_right_text' => null,
+        ];
+        return $qItem;
+    }
+
+    /**
+     * Extract validated [IMG:exam-questions/...] and [IMG_PENDING] markers from pasted plain text.
+     */
+    private function extractPastedImageTokens(string $text): array
+    {
+        $image = null;
+        $needsImage = false;
+
+        $cleaned = preg_replace_callback(
+            '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
+            function ($m) use (&$image) {
+                $candidate = $m[1];
+                if ($image === null && !str_contains($candidate, '..')) {
+                    $image = $candidate;
+                }
+                return '';
+            },
+            $text
+        );
+
+        if (preg_match('/\[IMG_PENDING\]/iu', (string) $cleaned)) {
+            $needsImage = true;
+            $cleaned = preg_replace('/\[IMG_PENDING\]/iu', '', (string) $cleaned);
+        }
+
+        $cleaned = trim(preg_replace('/\s{2,}/u', ' ', (string) $cleaned));
+
+        return [
+            'text' => $cleaned,
+            'image' => $image,
+            'needs_image' => $needsImage,
         ];
     }
 

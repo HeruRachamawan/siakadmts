@@ -63,6 +63,7 @@ Route::middleware(['auth:sanctum', 'role:teacher,admin,operator,kurikulum,kepala
     Route::delete('exam-bank/{id}', [\App\Http\Controllers\Teacher\ExamBankController::class, 'destroy']);
     Route::post('exam-bank/{id}/questions', [\App\Http\Controllers\Teacher\ExamBankController::class, 'saveQuestions']);
     Route::post('exam-bank/{id}/upload-image', [\App\Http\Controllers\Teacher\ExamBankController::class, 'uploadImage']);
+    Route::post('exam-bank/{id}/upload-image-url', [\App\Http\Controllers\Teacher\ExamBankController::class, 'uploadImageFromUrl']);
     Route::post('exam-bank/{id}/import-excel', [\App\Http\Controllers\Teacher\ExamBankController::class, 'importExcel']);
     Route::get('exam-bank/{id}/export-docx', [\App\Http\Controllers\Teacher\ExamBankController::class, 'exportDocx']);
     Route::post('exam-bank/{id}/import-docx-preview', [\App\Http\Controllers\Teacher\ExamBankController::class, 'previewDocxOrTextImport']);

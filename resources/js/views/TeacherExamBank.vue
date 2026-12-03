@@ -1107,6 +1107,13 @@
           </div>
 
           <div class="p-5 overflow-y-auto flex-1 space-y-4 bg-slate-50/60">
+            <input
+              type="file"
+              ref="previewImageFileInput"
+              accept="image/*"
+              class="hidden"
+              @change="handlePreviewImageFileChange"
+            />
             <template v-for="blk in importPreviewBlocks" :key="blk.key">
               <!-- TABEL MENJODOHKAN (MODE PER-BARIS) -->
               <div v-if="blk.kind === 'matching_table'" class="bg-white rounded-xl border border-teal-200 shadow-2xs overflow-hidden">
@@ -1318,6 +1325,9 @@
                     <span v-if="blk.q.question_image" class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
                       🖼️ Ada Gambar
                     </span>
+                    <span v-else-if="blk.q.needs_image" class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold">
+                      ⚠️ Perlu Tempel Gambar
+                    </span>
                   </div>
                   <div class="flex items-center gap-2 text-[11px]">
                     <span v-if="blk.q.correct_answer" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
@@ -1326,6 +1336,15 @@
                     <span v-else class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-medium">
                       {{ ['pg', 'pg_complex'].includes(blk.q.question_type) ? 'Klik opsi untuk kunci' : 'Kunci belum diset' }}
                     </span>
+                    <button
+                      v-if="!blk.q.question_image"
+                      type="button"
+                      @click="triggerPreviewImageUpload(blk.q)"
+                      class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-[10px] font-bold transition cursor-pointer"
+                      title="Tambahkan gambar untuk soal ini"
+                    >
+                      + Gambar
+                    </button>
                     <label class="inline-flex items-center gap-1 text-slate-500 font-semibold">
                       <span>Bobot:</span>
                       <input
@@ -1348,8 +1367,46 @@
                   </div>
                 </div>
                 <div class="text-slate-800 leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_table]:text-[11px] [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1" v-html="blk.q.question_text || '<i>(Soal gambar / teks kosong)</i>'"></div>
-                <div v-if="blk.q.question_image" class="pt-1">
+                <div v-if="blk.q.question_image" class="pt-1 flex items-start gap-2.5 flex-wrap">
                   <img :src="getStorageUrl(blk.q.question_image)" class="max-h-40 rounded-lg border border-slate-200 object-contain bg-slate-50 p-1" alt="Gambar soal" />
+                  <div class="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      @click="triggerPreviewImageUpload(blk.q)"
+                      class="px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[10px] font-bold transition cursor-pointer"
+                    >
+                      Ganti Gambar
+                    </button>
+                    <button
+                      type="button"
+                      @click="clearPreviewQuestionImage(blk.q)"
+                      class="px-2.5 py-1 rounded-md bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold transition cursor-pointer"
+                    >
+                      Hapus Gambar
+                    </button>
+                  </div>
+                </div>
+                <div
+                  v-else-if="blk.q.needs_image"
+                  tabindex="0"
+                  @paste.prevent="handlePreviewCardPaste($event, blk.q)"
+                  @focus="previewPasteActiveQuestionNum = blk.q.question_number"
+                  @blur="previewPasteActiveQuestionNum = null"
+                  class="p-2.5 rounded-lg border-2 border-dashed transition outline-none flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  :class="previewPasteActiveQuestionNum === blk.q.question_number ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200' : 'border-amber-300 bg-amber-50/70 hover:border-amber-400'"
+                >
+                  <div class="text-[11px] text-amber-900 leading-snug">
+                    <strong class="block">🖼️ Slot Gambar Soal No. {{ blk.q.question_number }}</strong>
+                    <span>Klik di area ini lalu tekan <strong>Ctrl+V</strong> (setelah <em>Copy Image</em> dari Word), atau pilih file gambar.</span>
+                  </div>
+                  <button
+                    type="button"
+                    @click.stop="triggerPreviewImageUpload(blk.q)"
+                    :disabled="previewUploadingQuestionNum === blk.q.question_number"
+                    class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    {{ previewUploadingQuestionNum === blk.q.question_number ? 'Mengunggah...' : 'Pilih File Gambar' }}
+                  </button>
                 </div>
                 <div v-if="blk.q.options && ['pg', 'pg_complex'].includes(blk.q.question_type)" class="space-y-1.5 pt-1">
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
@@ -1490,8 +1547,20 @@
 
           <!-- Tab 2: Bulk Copy-Paste from Word / Google Docs -->
           <div v-if="importTab === 'paste'" class="p-6 space-y-3 overflow-y-auto flex-1">
-            <div class="p-3 bg-indigo-50/80 border border-indigo-200 rounded-xl text-[11px] text-indigo-900 leading-relaxed">
-              Blok &amp; copy puluhan soal sekaligus (mis. No. 1 sampai No. 45 beserta opsi A–D) dari <strong>Google Docs atau Microsoft Word</strong>, lalu tempel (<strong>Ctrl+V</strong>) di bawah ini:
+            <div class="p-3 bg-indigo-50/80 border border-indigo-200 rounded-xl text-[11px] text-indigo-900 leading-relaxed space-y-1">
+              <div>
+                Blok &amp; copy puluhan soal sekaligus (mis. No. 1 sampai No. 45 beserta opsi A–D) dari <strong>Google Docs atau Microsoft Word</strong>, lalu tempel (<strong>Ctrl+V</strong>) di bawah ini:
+              </div>
+              <div class="text-[10px] text-indigo-700">
+                🖼️ <strong>Soal bergambar:</strong> Gambar dari <strong>Google Docs</strong> atau hasil <strong>Copy Image / Screenshot (Ctrl+V)</strong> langsung ke baris soal akan otomatis diunggah sebagai <code class="px-1 bg-white/80 rounded">[IMG:...]</code>. Jika copy campuran teks+gambar dari <strong>Word Desktop</strong>, posisi gambar akan ditandai <code class="px-1 bg-white/80 rounded">[IMG_PENDING]</code> agar bisa langsung ditempel (Ctrl+V) di layar Preview.
+              </div>
+            </div>
+            <div v-if="bulkPasteUploadingCount > 0" class="px-3 py-2 bg-sky-50 border border-sky-200 rounded-xl text-[11px] font-semibold text-sky-800 flex items-center gap-2">
+              <span class="inline-block w-2 h-2 rounded-full bg-sky-500 animate-ping"></span>
+              <span>Sedang mengunggah {{ bulkPasteUploadingCount }} gambar dari clipboard ke posisi soal...</span>
+            </div>
+            <div v-if="bulkPastePendingLocalCount > 0" class="px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 leading-snug">
+              ⚠️ Terdeteksi <strong>{{ bulkPastePendingLocalCount }}</strong> gambar dari Word Desktop yang diblokir akses file lokalnya oleh browser. Posisi sudah ditandai <code class="px-1 bg-white rounded">[IMG_PENDING]</code> — setelah klik <strong>Proses &amp; Preview Soal</strong>, Mase bisa langsung klik slot gambar di soal tersebut lalu <strong>Ctrl+V</strong>.
             </div>
             <textarea
               v-model="bulkPasteText"
@@ -1507,10 +1576,10 @@
               <button
                 type="button"
                 @click="previewBulkPasteImport"
-                :disabled="!bulkPasteText.trim() || parsingImport"
+                :disabled="!bulkPasteText.trim() || parsingImport || bulkPasteUploadingCount > 0"
                 class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer"
               >
-                {{ parsingImport ? 'Memproses...' : 'Proses & Preview Soal' }}
+                {{ bulkPasteUploadingCount > 0 ? `Mengunggah Gambar (${bulkPasteUploadingCount})...` : (parsingImport ? 'Memproses...' : 'Proses & Preview Soal') }}
               </button>
             </div>
           </div>
@@ -3492,6 +3561,12 @@ const importing = ref(false);
 const importTab = ref('docx'); // 'docx' | 'paste' | 'excel'
 const selectedDocxFile = ref(null);
 const bulkPasteText = ref('');
+const bulkPasteUploadingCount = ref(0);
+const bulkPastePendingLocalCount = ref(0);
+const previewUploadingQuestionNum = ref(null);
+const previewPasteActiveQuestionNum = ref(null);
+const previewImageFileInput = ref(null);
+const previewFileTargetQuestion = ref(null);
 const parsingImport = ref(false);
 const importPreviewQuestions = ref([]);
 const importPreviewWarnings = ref([]);
@@ -5624,6 +5699,10 @@ const openImportModal = (pkg, initialTab = 'docx') => {
   selectedExcelFile.value = null;
   selectedDocxFile.value = null;
   bulkPasteText.value = '';
+  bulkPasteUploadingCount.value = 0;
+  bulkPastePendingLocalCount.value = 0;
+  previewUploadingQuestionNum.value = null;
+  previewPasteActiveQuestionNum.value = null;
   importPreviewQuestions.value = [];
   importPreviewWarnings.value = [];
   importCommitMode.value = 'merge';
@@ -5642,6 +5721,8 @@ const handleDocxFileSelect = (event) => {
 const resetDocxPreview = () => {
   importPreviewQuestions.value = [];
   importPreviewWarnings.value = [];
+  previewUploadingQuestionNum.value = null;
+  previewPasteActiveQuestionNum.value = null;
 };
 
 const previewDocxImport = async () => {
@@ -5665,22 +5746,310 @@ const previewDocxImport = async () => {
   }
 };
 
+const insertTextAtCursor = (el, textToInsert) => {
+  const start = typeof el?.selectionStart === 'number' ? el.selectionStart : bulkPasteText.value.length;
+  const end = typeof el?.selectionEnd === 'number' ? el.selectionEnd : bulkPasteText.value.length;
+  const before = bulkPasteText.value.slice(0, start);
+  const after = bulkPasteText.value.slice(end);
+  const needLeadingNl = before && !before.endsWith('\n') ? '\n' : '';
+  const needTrailingNl = after && !after.startsWith('\n') ? '\n' : '';
+  bulkPasteText.value = `${before}${needLeadingNl}${textToInsert}${needTrailingNl}${after}`;
+};
+
+const extractClipboardImageFile = (clipboard) => {
+  if (!clipboard) return null;
+  if (clipboard.files && clipboard.files.length > 0) {
+    const imgFile = Array.from(clipboard.files).find((f) => String(f.type || '').startsWith('image/'));
+    if (imgFile) return imgFile;
+  }
+  if (clipboard.items && clipboard.items.length > 0) {
+    for (const item of Array.from(clipboard.items)) {
+      if (item.kind === 'file' && String(item.type || '').startsWith('image/')) {
+        const f = item.getAsFile();
+        if (f) return f;
+      }
+    }
+  }
+  return null;
+};
+
+const dataUrlToImageFile = (dataUrl) => {
+  const m = /^data:(image\/(?:png|jpeg|jpg|gif|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(String(dataUrl || '').trim());
+  if (!m) return null;
+  const mime = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
+  const extMap = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+  const ext = extMap[mime] || 'png';
+  const b64 = m[2].replace(/\s+/g, '');
+  const binStr = atob(b64);
+  if (binStr.length > 5242880) return null;
+  const bytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) {
+    bytes[i] = binStr.charCodeAt(i);
+  }
+  return new File([bytes], `paste_${Date.now()}.${ext}`, { type: mime });
+};
+
+const uploadPackageImageFile = async (file, packageId) => {
+  const extFromType = String(file.type || '').split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+  const safeName = file.name && file.name.includes('.') ? file.name : `paste_${Date.now()}.${extFromType}`;
+  const namedFile = file instanceof File && file.name ? file : new File([file], safeName, { type: file.type || 'image/png' });
+  const formData = new FormData();
+  formData.append('image', namedFile);
+  const res = await api.postForm(`/teacher/exam-bank/${packageId}/upload-image`, formData);
+  const d = res.data || res;
+  if (res.status === 'success' || d.status === 'success') {
+    return d.filename || d.data?.filename || null;
+  }
+  return null;
+};
+
+const uploadPackageImageUrl = async (url, packageId) => {
+  const res = await api.post(`/teacher/exam-bank/${packageId}/upload-image-url`, { url });
+  const d = res.data || res;
+  if (res.status === 'success' || d.status === 'success') {
+    return d.filename || d.data?.filename || null;
+  }
+  return null;
+};
+
+const clearNeedsImageWarning = (questionNumber) => {
+  const prefix = `No. ${questionNumber}: Gambar dari Word desktop`;
+  importPreviewWarnings.value = importPreviewWarnings.value.filter((w) => !String(w).startsWith(prefix));
+};
+
+const attachUploadedPreviewImage = async (file, question) => {
+  if (!file || !targetImportPackage.value || !question) return;
+  previewUploadingQuestionNum.value = question.question_number;
+  try {
+    const filename = await uploadPackageImageFile(file, targetImportPackage.value.id);
+    if (filename) {
+      question.question_image = filename;
+      question.needs_image = false;
+      clearNeedsImageWarning(question.question_number);
+      toast.success(`Gambar untuk soal No. ${question.question_number} berhasil ditempel!`);
+    } else {
+      toast.error('Gagal mengunggah gambar.');
+    }
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'Gagal mengunggah gambar.');
+  } finally {
+    previewUploadingQuestionNum.value = null;
+  }
+};
+
+const triggerPreviewImageUpload = (question) => {
+  previewFileTargetQuestion.value = question;
+  if (previewImageFileInput.value) {
+    previewImageFileInput.value.value = '';
+    previewImageFileInput.value.click();
+  }
+};
+
+const handlePreviewImageFileChange = async (event) => {
+  const file = event.target.files?.[0];
+  const targetQ = previewFileTargetQuestion.value;
+  previewFileTargetQuestion.value = null;
+  if (!file || !targetQ) return;
+  await attachUploadedPreviewImage(file, targetQ);
+};
+
+const handlePreviewCardPaste = async (event, question) => {
+  const clipboard = event.clipboardData || window.clipboardData;
+  const imgFile = extractClipboardImageFile(clipboard);
+  if (imgFile) {
+    await attachUploadedPreviewImage(imgFile, question);
+    return;
+  }
+  const html = clipboard?.getData('text/html') || '';
+  if (html && /<img[\s>]/i.test(html) && targetImportPackage.value) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const src = doc.querySelector('img')?.getAttribute('src')?.trim() || '';
+    if (src.startsWith('data:image/')) {
+      const f = dataUrlToImageFile(src);
+      if (f) {
+        await attachUploadedPreviewImage(f, question);
+        return;
+      }
+    } else if (src.startsWith('https://')) {
+      previewUploadingQuestionNum.value = question.question_number;
+      try {
+        const filename = await uploadPackageImageUrl(src, targetImportPackage.value.id);
+        if (filename) {
+          question.question_image = filename;
+          question.needs_image = false;
+          clearNeedsImageWarning(question.question_number);
+          toast.success(`Gambar untuk soal No. ${question.question_number} berhasil diunduh!`);
+          return;
+        }
+      } catch (_) {
+        // Fall through to warning toast below
+      } finally {
+        previewUploadingQuestionNum.value = null;
+      }
+    }
+  }
+  toast.warning('Clipboard tidak berisi gambar yang bisa dibaca browser. Gunakan klik kanan Copy Image atau Pilih File Gambar.');
+};
+
+const clearPreviewQuestionImage = (question) => {
+  if (!question) return;
+  question.question_image = null;
+};
+
+const processBulkImageJobs = async (jobs, packageId) => {
+  if (!jobs.length || !packageId) return;
+  bulkPasteUploadingCount.value += jobs.length;
+  let uploadedOk = 0;
+  let failedCount = 0;
+
+  const chunkSize = 3;
+  for (let i = 0; i < jobs.length; i += chunkSize) {
+    const chunk = jobs.slice(i, i + chunkSize);
+    await Promise.all(
+      chunk.map(async (job) => {
+        try {
+          let filename = null;
+          if (job.kind === 'data') {
+            const f = dataUrlToImageFile(job.src);
+            if (f) filename = await uploadPackageImageFile(f, packageId);
+          } else if (job.kind === 'https') {
+            filename = await uploadPackageImageUrl(job.src, packageId);
+          }
+          if (filename) {
+            bulkPasteText.value = bulkPasteText.value.split(job.token).join(`[IMG:${filename}]`);
+            uploadedOk++;
+          } else {
+            bulkPasteText.value = bulkPasteText.value.split(job.token).join('[IMG_PENDING]');
+            bulkPastePendingLocalCount.value += 1;
+            failedCount++;
+          }
+        } catch (_) {
+          bulkPasteText.value = bulkPasteText.value.split(job.token).join('[IMG_PENDING]');
+          bulkPastePendingLocalCount.value += 1;
+          failedCount++;
+        } finally {
+          bulkPasteUploadingCount.value = Math.max(0, bulkPasteUploadingCount.value - 1);
+        }
+      })
+    );
+  }
+
+  if (uploadedOk > 0 && failedCount === 0) {
+    toast.success(`${uploadedOk} gambar dari clipboard berhasil diunggah sesuai posisi soal.`);
+  } else if (uploadedOk > 0 && failedCount > 0) {
+    toast.warning(`${uploadedOk} gambar berhasil diunggah, ${failedCount} gambar gagal diakses dan ditandai [IMG_PENDING].`);
+  } else if (failedCount > 0) {
+    toast.warning(`${failedCount} gambar URL tidak dapat diakses publik (ditandai [IMG_PENDING]).`);
+  }
+};
+
 const handleBulkPaste = (event) => {
   const clipboard = event.clipboardData || window.clipboardData;
   if (!clipboard) return;
-  const html = clipboard.getData('text/html');
-  if (!html || !/<table[\s>]/i.test(html)) return;
+  const plainText = clipboard.getData('text/plain') || '';
+  const html = clipboard.getData('text/html') || '';
+  const pkgId = targetImportPackage.value?.id;
+  const el = event.target;
+
+  // Case 1: Pure single image / screenshot paste (no text in clipboard)
+  const directImgFile = plainText.trim() === '' && !/<table[\s>]/i.test(html)
+    ? extractClipboardImageFile(clipboard)
+    : null;
+  if (directImgFile && pkgId) {
+    event.preventDefault();
+    const token = `[[IMG_JOB_${Date.now()}_0]]`;
+    insertTextAtCursor(el, token);
+    bulkPasteUploadingCount.value += 1;
+    uploadPackageImageFile(directImgFile, pkgId)
+      .then((filename) => {
+        if (filename) {
+          bulkPasteText.value = bulkPasteText.value.split(token).join(`[IMG:${filename}]`);
+          toast.success('Gambar berhasil diunggah dan disisipkan ke posisi kursor.');
+        } else {
+          bulkPasteText.value = bulkPasteText.value.split(token).join('[IMG_PENDING]');
+        }
+      })
+      .catch(() => {
+        bulkPasteText.value = bulkPasteText.value.split(token).join('[IMG_PENDING]');
+        toast.error('Gagal mengunggah gambar dari clipboard.');
+      })
+      .finally(() => {
+        bulkPasteUploadingCount.value = Math.max(0, bulkPasteUploadingCount.value - 1);
+      });
+    return;
+  }
+
+  if (!html || !/<(?:table|img)[\s>]/i.test(html)) return;
 
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
     const tables = doc.querySelectorAll('table');
-    if (!tables.length) return;
+    const imgs = doc.querySelectorAll('img');
+    if (!tables.length && !imgs.length) return;
 
     event.preventDefault();
 
     const cleanInline = (str) => String(str || '').replace(/[\u00A0\u200E\u200F\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
     const outputLines = [];
+    const imageJobs = [];
+    let localBlockedCount = 0;
+    const pasteBatchId = Date.now();
+
+    const registerImgNode = (imgEl) => {
+      const w = parseInt(imgEl.getAttribute('width') || '0', 10);
+      const h = parseInt(imgEl.getAttribute('height') || '0', 10);
+      if (w > 0 && w <= 2 && h > 0 && h <= 2) return '';
+      const src = String(imgEl.getAttribute('src') || '').trim();
+      if (!src) return '';
+      if (src.startsWith('data:image/') || src.startsWith('https://')) {
+        const token = `[[IMG_JOB_${pasteBatchId}_${imageJobs.length}]]`;
+        imageJobs.push({
+          token,
+          kind: src.startsWith('data:image/') ? 'data' : 'https',
+          src,
+        });
+        return token;
+      }
+      localBlockedCount++;
+      return '[IMG_PENDING]';
+    };
+
+    const extractInlineLines = (rootEl, treatBlockBreaks = false) => {
+      let buf = '';
+      const walkInline = (n) => {
+        if (!n) return;
+        if (n.nodeType === Node.TEXT_NODE) {
+          buf += n.textContent || '';
+          return;
+        }
+        if (n.nodeType !== Node.ELEMENT_NODE) return;
+        const t = n.tagName.toLowerCase();
+        if (t === 'style' || t === 'script' || t === 'meta' || t === 'link') return;
+        if (t === 'br') {
+          buf += '\n';
+          return;
+        }
+        if (t === 'img') {
+          const tok = registerImgNode(n);
+          if (tok) buf += ` ${tok} `;
+          return;
+        }
+        if (treatBlockBreaks && /^(p|div|h[1-6])$/.test(t)) {
+          buf += '\n';
+          Array.from(n.childNodes).forEach(walkInline);
+          buf += '\n';
+          return;
+        }
+        Array.from(n.childNodes).forEach(walkInline);
+      };
+      Array.from(rootEl.childNodes).forEach(walkInline);
+      return buf
+        .split('\n')
+        .map((s) => cleanInline(s))
+        .filter(Boolean);
+    };
+
     const walkNode = (node) => {
       if (!node) return;
       if (node.nodeType === Node.TEXT_NODE) {
@@ -5692,15 +6061,18 @@ const handleBulkPaste = (event) => {
       const tag = node.tagName.toLowerCase();
       if (tag === 'style' || tag === 'script' || tag === 'meta' || tag === 'link') return;
 
+      if (tag === 'img') {
+        const tok = registerImgNode(node);
+        if (tok) outputLines.push(tok);
+        return;
+      }
+
       if (tag === 'table') {
         const rows = node.querySelectorAll('tr');
         rows.forEach((tr) => {
           const cells = Array.from(tr.querySelectorAll('th, td')).map((cell) => {
-            const tmp = doc.createElement('div');
-            tmp.innerHTML = (cell.innerHTML || '')
-              .replace(/<br\s*\/?>/gi, ' ')
-              .replace(/<\/(p|div|li|h[1-6])>/gi, ' ');
-            return cleanInline(tmp.textContent).replace(/\|/g, '/');
+            const lines = extractInlineLines(cell, true);
+            return cleanInline(lines.join(' ')).replace(/\|/g, '/');
           });
           if (cells.some((c) => c !== '')) {
             outputLines.push(`| ${cells.join(' | ')} |`);
@@ -5715,31 +6087,14 @@ const handleBulkPaste = (event) => {
           if (!li.tagName || li.tagName.toLowerCase() !== 'li') return;
           const hasNestedBlock = Array.from(li.querySelectorAll('table, ol, ul')).length > 0;
           if (!hasNestedBlock) {
-            const innerHtml = li.innerHTML || '';
-            if (/<br\s*\/?>|<\/(p|div|h[1-6])>/i.test(innerHtml)) {
-              const tmp = doc.createElement('div');
-              tmp.innerHTML = innerHtml
-                .replace(/<br\s*\/?>/gi, '\n')
-                .replace(/<\/(p|div|h[1-6])>/gi, '\n');
-              const lines = (tmp.textContent || '')
-                .split('\n')
-                .map((s) => cleanInline(s))
-                .filter(Boolean);
-              if (lines.length > 0) {
-                const firstPrefix = tag === 'ol' && !/^\d+[\.\)]\s/.test(lines[0]) ? `${idx}. ` : '';
-                outputLines.push(`${firstPrefix}${lines[0]}`);
-                for (let k = 1; k < lines.length; k++) {
-                  outputLines.push(lines[k]);
-                }
-                idx++;
+            const lines = extractInlineLines(li, true);
+            if (lines.length > 0) {
+              const firstPrefix = tag === 'ol' && !/^\d+[\.\)]\s/.test(lines[0]) ? `${idx}. ` : '';
+              outputLines.push(`${firstPrefix}${lines[0]}`);
+              for (let k = 1; k < lines.length; k++) {
+                outputLines.push(lines[k]);
               }
-            } else {
-              const t = cleanInline(li.textContent);
-              if (t) {
-                const prefix = tag === 'ol' && !/^\d+[\.\)]\s/.test(t) ? `${idx}. ` : '';
-                outputLines.push(`${prefix}${t}`);
-                idx++;
-              }
+              idx++;
             }
             return;
           }
@@ -5778,18 +6133,8 @@ const handleBulkPaste = (event) => {
         if (hasBlockChild) {
           Array.from(node.childNodes).forEach(walkNode);
         } else {
-          const innerHtml = node.innerHTML || '';
-          if (/<br\s*\/?>/i.test(innerHtml)) {
-            innerHtml.split(/<br\s*\/?>/i).forEach((seg) => {
-              const tmp = doc.createElement('div');
-              tmp.innerHTML = seg;
-              const t = cleanInline(tmp.textContent);
-              if (t) outputLines.push(t);
-            });
-          } else {
-            const t = cleanInline(node.textContent);
-            if (t) outputLines.push(t);
-          }
+          const lines = extractInlineLines(node, false);
+          lines.forEach((l) => outputLines.push(l));
         }
         return;
       }
@@ -5801,14 +6146,13 @@ const handleBulkPaste = (event) => {
     const converted = outputLines.join('\n').trim();
     if (!converted) return;
 
-    const el = event.target;
-    const start = typeof el?.selectionStart === 'number' ? el.selectionStart : bulkPasteText.value.length;
-    const end = typeof el?.selectionEnd === 'number' ? el.selectionEnd : bulkPasteText.value.length;
-    const before = bulkPasteText.value.slice(0, start);
-    const after = bulkPasteText.value.slice(end);
-    const needLeadingNl = before && !before.endsWith('\n') ? '\n' : '';
-    const needTrailingNl = after && !after.startsWith('\n') ? '\n' : '';
-    bulkPasteText.value = `${before}${needLeadingNl}${converted}${needTrailingNl}${after}`;
+    insertTextAtCursor(el, converted);
+    if (localBlockedCount > 0) {
+      bulkPastePendingLocalCount.value += localBlockedCount;
+    }
+    if (imageJobs.length > 0 && pkgId) {
+      processBulkImageJobs(imageJobs, pkgId);
+    }
   } catch (_) {
     // Fallback to browser default plain-text paste
   }
