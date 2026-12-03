@@ -2877,7 +2877,7 @@ class ExamDocxService
     private function isSectionSubInstructionLine(string $line): bool
     {
         $plainLine = trim((string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $line));
-        return (bool) preg_match('/^(?:Pilihlah\s+(?:satu|salah\s+satu|dua|lebih\s+dari|beberapa|jawaban)\s+.*|Berilah\s+tanda\s+(?:silang|centang).*|Tentukan\s+(?:Benar|pernyataan).*|Pasangkan(?:lah)?\s+.*|Cocokkan(?:lah)?\s+.*|Jodohkan(?:lah)?\s+.*|Isilah\s+(?:titik|kolom|kotak).*|Jawablah\s+pertanyaan.*|Kerjakan(?:lah)?\s+soal.*|Amati(?:lah)?\s+tabel.*|Perhatikan(?:lah)?\s+tabel.*|Petunjuk\s*:.*|Contoh\s*:.*|KOLOM\s+[AB]|JAWABAN|PG|PGK|BENAR\s*\/\s*SALAH|MENJODOHKAN|ISIAN\s+SINGKAT|URAIAN|(?:اختر|إختر|اكمل|أكمل|اجب|أجب|صل|ضع)\s+.*)$/iu', $plainLine);
+        return (bool) preg_match('/^(?:Pilihlah\s+(?:satu|salah\s+satu|dua|lebih\s+dari|beberapa|jawaban)\s+.*|Berilah\s+tanda\s+(?:silang|centang).*|Tentukan\s+(?:Benar|pernyataan).*|Pasangkan(?:lah)?\s+.*|Cocokkan(?:lah)?\s+.*|Jodohkan(?:lah)?\s+.*|Isilah\s+(?:titik|kolom|kotak).*|Jawablah\s+pertanyaan.*|Kerjakan(?:lah)?\s+soal.*|Amati(?:lah)?\s+tabel.*|Perhatikan(?:lah)?\s+tabel.*|Petunjuk\s*:.*|Contoh\s*:.*|KOLOM\s+[AB]|JAWABAN|PG|PGK|BENAR\s*\/\s*SALAH|MENJODOHKAN|ISIAN\s+SINGKAT|URAIAN|(?:اختر|إختر|اكتب|أكتب|إكتب|اكمل|أكمل|اجب|أجب|صل|ضع|بين)\s+.*)$/iu', $plainLine);
     }
 
     private function isMatchingTableHeaderLine(string $line): bool

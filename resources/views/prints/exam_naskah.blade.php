@@ -70,63 +70,88 @@
 
         /* DENSITY: KOMPAK (DEFAULT FIT MAKSIMAL 2 LEMBAR / 4 MUKA) */
         body.density-compact .print-sheet {
-            font-size: 10pt;
-            line-height: 1.22;
+            font-size: 9.5pt;
+            line-height: 1.16;
         }
         body.density-compact .header-kop {
-            padding-bottom: 4px;
-            margin-bottom: 6px;
+            padding-bottom: 3px;
+            margin-bottom: 4px;
         }
         body.density-compact .meta-table {
-            font-size: 9pt !important;
-            margin-bottom: 5px !important;
+            font-size: 8.5pt !important;
+            margin-bottom: 4px !important;
         }
         body.density-compact .meta-table td {
-            padding: 1.5px 3px !important;
+            padding: 1px 3px !important;
         }
         body.density-compact .petunjuk {
-            font-size: 8pt !important;
-            padding: 3px 8px !important;
-            margin-bottom: 6px !important;
+            font-size: 7.5pt !important;
+            padding: 2.5px 6px !important;
+            margin-bottom: 4px !important;
         }
         body.density-compact .petunjuk ol {
-            margin: 2px 0 0 14px !important;
+            margin: 1.5px 0 0 14px !important;
         }
         body.density-compact .section-title {
-            margin: 8px 0 3px 0 !important;
+            margin: 5px 0 2px 0 !important;
             padding-bottom: 1px !important;
-            font-size: 10pt !important;
+            font-size: 9.5pt !important;
         }
         body.density-compact .section-desc {
-            margin: 2px 0 4px 0 !important;
-            font-size: 9pt !important;
+            margin: 1px 0 3px 0 !important;
+            font-size: 8.5pt !important;
         }
         body.density-compact .question-item {
-            margin-bottom: 7px !important;
+            margin-bottom: 4.5px !important;
         }
         body.density-compact .q-text p {
-            margin: 0 0 2px 0 !important;
+            margin: 0 0 1.5px 0 !important;
         }
         body.density-compact .options-container {
-            margin-top: 2px !important;
+            margin-top: 1.5px !important;
         }
         body.density-compact .options-list {
             margin: 1px 0 0 0 !important;
         }
         body.density-compact .options-list li {
-            margin-bottom: 1px !important;
+            margin-bottom: 0.5px !important;
+        }
+        body.density-compact .options-grid-table td {
+            padding: 1px 6px 1px 0 !important;
+        }
+        body.density-compact .short-answer-line {
+            margin-top: 1.5px !important;
+            font-size: 9pt !important;
         }
         body.density-compact .akm-table {
-            font-size: 9pt !important;
-            margin: 4px 0 6px 0 !important;
+            font-size: 8.5pt !important;
+            margin: 2px 0 5px 0 !important;
         }
-        body.density-compact .akm-table th, 
+        body.density-compact .akm-table th,
         body.density-compact .akm-table td {
-            padding: 2.5px 4px !important;
+            padding: 1.5px 4px !important;
         }
-        body.density-compact .q-img {
-            max-height: 100px !important;
-            margin: 4px 0 4px 20px !important;
+        body.density-compact .q-img:not(.q-img-side) {
+            max-height: 90px;
+            margin: 3px 0 3px 20px !important;
+        }
+        .stimulus-compact-box {
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            padding: 3px 6px;
+            margin: 2px 0 5px 0;
+            text-align: justify;
+            font-size: 8.5pt;
+            line-height: 1.2;
+        }
+        .stimulus-compact-box p {
+            margin: 0 0 1.5px 0;
+        }
+        .stimulus-compact-inline {
+            margin: 1px 0 4px 0;
+            font-size: 8.5pt;
+            font-style: italic;
+            color: #1e293b;
         }
 
         /* DENSITY: NORMAL (UNTUK SOAL SEDIKIT / 20 SOAL) */
@@ -343,16 +368,20 @@
             max-width: 165px;
             max-height: 95px;
         }
-        body.img-size-small .q-img:not(.q-img-side) {
-            max-height: 60px !important;
+        body.img-size-small .q-img:not(.q-img-side),
+        body.density-compact.img-size-small .q-img:not(.q-img-side) {
+            max-height: 55px !important;
         }
-        body.img-size-small img.q-img.q-img-side {
-            max-height: 48px !important;
+        body.img-size-small img.q-img.q-img-side,
+        body.density-compact.img-size-small img.q-img.q-img-side {
+            max-height: 45px !important;
         }
-        body.img-size-large .q-img:not(.q-img-side) {
+        body.img-size-large .q-img:not(.q-img-side),
+        body.density-compact.img-size-large .q-img:not(.q-img-side) {
             max-height: 165px !important;
         }
-        body.img-size-large img.q-img.q-img-side {
+        body.img-size-large img.q-img.q-img-side,
+        body.density-compact.img-size-large img.q-img.q-img-side {
             max-height: 120px !important;
         }
 
@@ -1071,6 +1100,20 @@
                 ]);
             }
         }
+        if (!function_exists('render_table_stimulus_box')) {
+            function render_table_stimulus_box($stimulusHtml) {
+                $raw = trim((string) $stimulusHtml);
+                if ($raw === '') return '';
+                $plain = html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $plainCollapsed = trim((string) preg_replace('/\s+/u', ' ', $plain));
+                $noHarakat = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $plainCollapsed);
+                $isShortInstruction = mb_strlen($plainCollapsed) <= 220 && (bool) preg_match('/^(?:اختر|إختر|اكتب|أكتب|إكتب|اكمل|أكمل|اجب|أجب|صل|ضع|بين|Pilihlah|Tentukan|Pasangkan|Jodohkan|Cocokkan|Isilah|Jawablah|Bacalah\s+pernyataan)/iu', $noHarakat);
+                if ($isShortInstruction) {
+                    return '<div class="stimulus-compact-inline" dir="auto">' . e($plainCollapsed) . '</div>';
+                }
+                return '<div class="stimulus-compact-box" dir="auto"><strong style="display: block; margin-bottom: 1px;">Wacana / Bacaan:</strong>' . render_exam_question_html($raw) . '</div>';
+            }
+        }
         if (!function_exists('render_exam_question_stem')) {
             function render_exam_question_stem($q, $inlineNum = true) {
                 $latinNum = e($q->question_number) . '.';
@@ -1369,13 +1412,10 @@
                 <p class="section-desc" style="font-weight: bold; margin: 4px 0 8px 0;">Bacalah setiap pernyataan berikut dengan teliti, kemudian berikan tanda centang (✓) pada kolom Benar jika pernyataan sesuai atau pada kolom Salah jika pernyataan tidak sesuai!</p>
 
                 @if ($tfStimulus)
-                    <div style="border: 1px solid #94a3b8; background: #f8fafc; padding: 6px 8px; margin: 4px 0 8px 0; text-align: justify; font-size: 9.5pt; line-height: 1.3;">
-                        <strong style="display: block; margin-bottom: 2px;">Wacana / Bacaan:</strong>
-                        {!! render_exam_question_html($tfStimulus) !!}
-                    </div>
+                    {!! render_table_stimulus_box($tfStimulus) !!}
                 @endif
 
-                <table class="akm-table" style="margin-bottom: 14px;">
+                <table class="akm-table">
                     <thead>
                         <tr>
                             <th width="6%" style="text-align: center;">No</th>
@@ -1531,13 +1571,10 @@
                 </p>
 
                 @if ($matchStimulus)
-                    <div style="border: 1px solid #94a3b8; background: #f8fafc; padding: 6px 8px; margin: 4px 0 8px 0; text-align: justify; font-size: 9.5pt; line-height: 1.3;">
-                        <strong style="display: block; margin-bottom: 2px;">Wacana / Bacaan:</strong>
-                        {!! render_exam_question_html($matchStimulus) !!}
-                    </div>
+                    {!! render_table_stimulus_box($matchStimulus) !!}
                 @endif
 
-                <table class="akm-table" style="margin-bottom: 14px;">
+                <table class="akm-table">
                     <thead>
                         <tr>
                             <th width="6%" style="text-align: center;">No</th>
@@ -1682,7 +1719,7 @@
     </div>
 
     <!-- RUNNING FOOTER -->
-    <div style="text-align: center; font-style: italic; font-size: 8.5pt; margin-top: 14px; color: #333; border-top: 1px dotted #888; padding-top: 4px;">
+    <div style="text-align: center; font-style: italic; font-size: 8pt; margin-top: 6px; color: #333; border-top: 1px dotted #888; padding-top: 3px;">
         Kerjakan lah soal dengan teliti dan benar, jangan terburu-buru
     </div>
     </div> <!-- END #print-sheet -->
