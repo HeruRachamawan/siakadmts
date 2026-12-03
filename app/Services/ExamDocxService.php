@@ -2381,13 +2381,14 @@ class ExamDocxService
         $joinedHeader = implode(' | ', $normHeader);
 
         if (count($rawRows) >= 2) {
-            // 1. Matching Table (e.g. "KOLOM A | JAWABAN | KOLOM B", "NO. | PERNYATAAN | KUNCI JAWABAN | PILIHAN", or "... | ISTILAH")
-            $hasTrueFalseWords = str_contains($joinedHeader, 'benar') || str_contains($joinedHeader, 'salah');
+            // 1. Matching Table (e.g. "KOLOM A | JAWABAN | KOLOM B", "NO. | المِهْنَةُ (PROFESI) | KUNCI JAWABAN | PILIHAN JAWABAN", or "... | ISTILAH")
+            $hasTrueFalseWords = preg_match('/(?:^|\b|\()(?:benar|salah|ص|خ)(?:\b|\)|$)/iu', $joinedHeader);
             $hasMatchingHeader = str_contains($joinedHeader, 'kolom b')
                 || str_contains($joinedHeader, 'pasangan')
                 || (str_contains($joinedHeader, 'pilihan') && !$hasTrueFalseWords)
                 || (str_contains($joinedHeader, 'istilah') && !$hasTrueFalseWords && count($header) >= 3)
-                || (str_contains($joinedHeader, 'kolom a') && count($header) >= 2);
+                || (str_contains($joinedHeader, 'kolom a') && count($header) >= 2)
+                || ($currentType === 'matching' && count($header) >= 3 && (str_contains($joinedHeader, 'kunci') || str_contains($joinedHeader, 'jawaban')));
 
             if ($hasMatchingHeader) {
                 $noIdx = null;
@@ -2397,7 +2398,7 @@ class ExamDocxService
                 $istilahIdx = null;
                 foreach ($normHeader as $i => $h) {
                     if ($h === 'no' || $h === 'no.' || $h === 'nomor') $noIdx = $i;
-                    elseif (str_contains($h, 'kolom a') || str_contains($h, 'pernyataan') || str_contains($h, 'soal')) $leftIdx = $i;
+                    elseif (str_contains($h, 'kolom a') || str_contains($h, 'pernyataan') || str_contains($h, 'soal') || str_contains($h, 'profesi') || str_contains($h, 'premis')) $leftIdx = $i;
                     elseif ($h === 'jawaban' || $h === 'kunci' || $h === 'jwb' || str_contains($h, 'kunci')) $ansIdx = $i;
                     elseif (str_contains($h, 'kolom b') || str_contains($h, 'pasangan') || str_contains($h, 'pilihan') || str_contains($h, 'opsi')) $rightIdx = $i;
                     elseif (str_contains($h, 'istilah')) $istilahIdx = $i;
@@ -2407,6 +2408,15 @@ class ExamDocxService
                         $rightIdx = $istilahIdx;
                     } elseif ($leftIdx === null) {
                         $leftIdx = $istilahIdx;
+                    }
+                }
+                // Fallback: pick first unassigned column as leftIdx when rightIdx is known
+                if ($leftIdx === null && $rightIdx !== null) {
+                    foreach ($normHeader as $i => $h) {
+                        if ($i !== $noIdx && $i !== $ansIdx && $i !== $rightIdx) {
+                            $leftIdx = $i;
+                            break;
+                        }
                     }
                 }
                 if ($leftIdx !== null && $rightIdx !== null) {
@@ -2421,18 +2431,27 @@ class ExamDocxService
                 }
             }
 
-            // 2. True / False Table (e.g. "No | Pernyataan | B | S" or "No | Pernyataan | Benar | Salah")
+            // 2. True / False Table (e.g. "No | Pernyataan | B | S" or "NO. | الْجُمْلَةُ (PERNYATAAN) | ص (BENAR) | خ (SALAH)")
             $bIdx = null;
             $sIdx = null;
             $tfAnsIdx = null;
             $tfNoIdx = null;
             $tfStmtIdx = null;
             foreach ($normHeader as $i => $h) {
+                $hNoHarakat = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $h);
                 if ($h === 'no' || $h === 'no.' || $h === 'nomor') $tfNoIdx = $i;
-                elseif (str_contains($h, 'pernyataan') || str_contains($h, 'soal') || str_contains($h, 'kalimat')) $tfStmtIdx = $i;
-                elseif ($h === 'b' || $h === 'benar') $bIdx = $i;
-                elseif ($h === 's' || $h === 'salah') $sIdx = $i;
+                elseif (str_contains($h, 'pernyataan') || str_contains($h, 'soal') || str_contains($h, 'kalimat') || str_contains($hNoHarakat, 'جملة')) $tfStmtIdx = $i;
+                elseif (preg_match('/(?:^|\b|\()(?:b|benar|ص)(?:\b|\)|$)/iu', $hNoHarakat) && !preg_match('/(?:salah|خ|b\/s)/iu', $hNoHarakat)) $bIdx = $i;
+                elseif (preg_match('/(?:^|\b|\()(?:s|salah|خ)(?:\b|\)|$)/iu', $hNoHarakat) && !preg_match('/(?:benar|ص|b\/s)/iu', $hNoHarakat)) $sIdx = $i;
                 elseif ($h === 'jawaban' || $h === 'kunci' || str_contains($h, 'b/s') || str_contains($h, 'benar/salah')) $tfAnsIdx = $i;
+            }
+            if ($tfStmtIdx === null && (($bIdx !== null && $sIdx !== null) || ($currentType === 'true_false' && $tfAnsIdx !== null))) {
+                foreach ($normHeader as $i => $h) {
+                    if ($i !== $tfNoIdx && $i !== $bIdx && $i !== $sIdx && $i !== $tfAnsIdx) {
+                        $tfStmtIdx = $i;
+                        break;
+                    }
+                }
             }
             if ($tfStmtIdx !== null && (($bIdx !== null && $sIdx !== null) || $tfAnsIdx !== null)) {
                 return [
@@ -2554,8 +2573,11 @@ class ExamDocxService
             $items[] = $qItem;
         }
 
-        // Resolve word/phrase answer keys (e.g. "Quraisy" -> "H") against parsed right-column options
-        $normTxt = fn (string $s) => strtolower(trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $s)));
+        // Resolve word/phrase answer keys (e.g. "Quraisy" -> "H" or Arabic text ignoring harakat) against parsed right-column options
+        $normTxt = function (string $s): string {
+            $stripped = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $s);
+            return strtolower(trim((string) preg_replace('/[^\p{L}\p{N}]+/u', ' ', $stripped)));
+        };
         $candidates = !empty($allRightPool) ? $allRightPool : $items;
         foreach ($items as &$it) {
             if (empty($it['matching_raw_ans_text'])) {
@@ -2634,12 +2656,12 @@ class ExamDocxService
                 $sVal = trim($row[$meta['s_idx']]['text'] ?? '');
                 if ($sVal !== '' && $bVal === '') {
                     $ans = 'S';
-                } elseif (preg_match('/✓|✔|√|v|x|s/iu', $sVal) && !preg_match('/✓|✔|√|v|x|b/iu', $bVal)) {
+                } elseif (preg_match('/✓|✔|√|v|x|s|خ/iu', $sVal) && !preg_match('/✓|✔|√|v|x|b|ص/iu', $bVal)) {
                     $ans = 'S';
                 }
             } elseif ($meta['ans_idx'] !== null) {
                 $ansRaw = strtoupper(trim($row[$meta['ans_idx']]['text'] ?? ''));
-                if (str_starts_with($ansRaw, 'S')) {
+                if (str_starts_with($ansRaw, 'S') || str_contains($ansRaw, 'خ')) {
                     $ans = 'S';
                 }
             }
