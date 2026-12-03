@@ -314,13 +314,13 @@ class ExamDocxService
                 $firstTabText = trim($rawTabCells[0] ?? '');
                 $secondTabText = trim($rawTabCells[1] ?? '');
                 $thirdTabText = trim($rawTabCells[2] ?? '');
-                $optStartRegex = '/^\(?' . self::OPTION_MARKER_REGEX . '\s*[\.\)]/u';
+                $optStartRegex = '/^\(?' . self::OPTION_MARKER_REGEX . '(?:\s*\(\s*' . self::OPTION_MARKER_REGEX . '\s*\))?\s*[\.\)]/u';
                 $isBulletTabRow = (bool) preg_match('/^(?:[▪•●○■□❖✓✔\-\*\+–—]|o)$/iu', $firstTabText);
                 $isNumberedListTabRow = $colCount === 2 && preg_match('/^(?:soal\s*no\.?\s*|no\.?\s*)?\d{1,3}[\.\)]?$/iu', $firstTabText);
                 $isPgOptionTabLine = (bool) (
                     (preg_match($optStartRegex, $firstTabText) && preg_match($optStartRegex, $secondTabText))
                     || ($colCount >= 3 && preg_match($optStartRegex, $firstTabText) && preg_match($optStartRegex, $thirdTabText))
-                    || ($colCount === 2 && preg_match('/^\(?' . self::OPTION_MARKER_REGEX . '\s*[\.\)]$/u', $firstTabText))
+                    || ($colCount === 2 && preg_match('/^\(?' . self::OPTION_MARKER_REGEX . '(?:\s*\(\s*' . self::OPTION_MARKER_REGEX . '\s*\))?\s*[\.\)]$/u', $firstTabText))
                 );
                 $hasAnyTabContent = count(array_filter($rawTabCells, fn($c) => trim($c) !== '')) >= 1;
 
@@ -468,7 +468,11 @@ class ExamDocxService
                     }
                 }
                 if ($this->looksLikeArabicVocabularyTable($rawRows) || (in_array($currentType, ['short_answer', 'essay'], true) && (!$current || !empty($current['is_unnumbered_preamble'])))) {
-                    $flushCurrent();
+                    if ($current && !empty($current['is_unnumbered_preamble']) && empty($current['question_image']) && !str_contains((string) ($current['question_text'] ?? ''), '<table') && !preg_match('/^(?:bacalah|simaklah|cermati)/iu', trim(strip_tags((string) ($current['question_text'] ?? ''))))) {
+                        $current = null;
+                    } else {
+                        $flushCurrent();
+                    }
                     $inQuestionsArea = true;
                     $targetTblType = in_array($currentType, ['short_answer', 'essay'], true) ? $currentType : 'short_answer';
                     $currentType = $targetTblType;
@@ -552,8 +556,8 @@ class ExamDocxService
                 continue;
             }
 
-            // Skip banner/template guide lines and closing footer instructions
-            if ($this->isTemplateNoiseLine($line) || $this->isFooterClosingLine($line)) {
+            // Skip horizontal divider lines (e.g. "______", "------") and banner/template guide lines and closing footer instructions
+            if (preg_match('/^[_\-=─━]{5,}$/u', $line) || $this->isTemplateNoiseLine($line) || $this->isFooterClosingLine($line)) {
                 continue;
             }
 
@@ -2017,8 +2021,8 @@ class ExamDocxService
         if (count($rawRows) < 2) {
             return false;
         }
-        $firstJoined = implode(' | ', array_map(fn($c) => trim((string) ($c['text'] ?? '')), $rawRows[0]));
-        if (preg_match('/المَعْنَى|المعنى|الْكَلِيْمَة|الكلمة|الرقم|الجَوّاب|الجواب|التَّحِيَّاتُ|التحيات/u', $firstJoined)) {
+        $firstJoined = preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', implode(' | ', array_map(fn($c) => trim((string) ($c['text'] ?? '')), $rawRows[0])));
+        if (preg_match('/المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات/u', (string) $firstJoined)) {
             return true;
         }
         foreach ($rawRows as $row) {
@@ -2041,17 +2045,20 @@ class ExamDocxService
         if (empty($nonEmpty)) {
             return true;
         }
-        $joined = implode(' ', $nonEmpty);
-        if (preg_match('/\[(?:PG|PGK|ISIAN|URAIAN|ESSAY|BENAR|MENJODOHKAN)/iu', $joined)) {
+        $joined = preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', implode(' ', $nonEmpty));
+        if (preg_match('/\[(?:PG|PGK|ISIAN|URAIAN|ESSAY|BENAR|MENJODOHKAN)/iu', (string) $joined)) {
             return true;
         }
         $headerHits = 0;
         foreach ($nonEmpty as $cellTxt) {
-            if (preg_match('/^(?:المَعْنَى|المعنى|الْكَلِيْمَة|الْكَلِمَة|الكلمة|الرقم|الجَوّاب|الجَوَاب|الجواب|التَّحِيَّاتُ|التحيات|no\.?|nomor|arti|kata|soal|pertanyaan|jawaban)$/iu', $cellTxt)) {
+            $plainCell = trim((string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $cellTxt));
+            if (preg_match('/^(?:المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات|no\.?|nomor|arti|kata|soal|pertanyaan|jawaban|kunci\s*jawaban)\b/iu', $plainCell)
+                || preg_match('/(?:المعنى|الكليمة|الكلمة|الجواب|التحيات|kunci\s*jawaban|kata\s*\/\s*istilah)/iu', $plainCell)
+            ) {
                 $headerHits++;
             }
         }
-        return $headerHits >= 2 || (count($nonEmpty) === 1 && preg_match('/^(?:المَعْنَى|الْكَلِيْمَة|الرقم|الجَوّاب|التَّحِيَّاتُ)$/u', $nonEmpty[0]));
+        return $headerHits >= 2 || (count($nonEmpty) === 1 && preg_match('/^(?:المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات)$/u', trim((string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $nonEmpty[0]))));
     }
 
     private function parseTableRowsAsQuestions(array $rawRows, string $questionType, int $startNum): array
@@ -2059,6 +2066,7 @@ class ExamDocxService
         $items = [];
         $seq = $startNum;
         $activePromptPrefix = '';
+        $ansColIdx = null;
 
         foreach ($rawRows as $row) {
             $cellsText = array_map(fn($c) => trim((string) ($c['text'] ?? '')), $row);
@@ -2070,13 +2078,22 @@ class ExamDocxService
             if ($rowSectionType !== null) {
                 $questionType = $rowSectionType;
                 $activePromptPrefix = '';
+                $ansColIdx = null;
                 continue;
             }
             if ($this->isVocabularyTableHeaderRow($row)) {
-                if (preg_match('/المَعْنَى|المعنى/u', $joined)) {
+                $joinedPlain = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $joined);
+                if (preg_match('/المعنى|معنى/u', $joinedPlain)) {
                     $activePromptPrefix = 'Arti / Makna: ';
-                } elseif (preg_match('/الجَوّاب|الجَوَاب|الجواب/u', $joined)) {
+                } elseif (preg_match('/الجواب|جواب/u', $joinedPlain)) {
                     $activePromptPrefix = 'Respon / Jawaban: ';
+                }
+                $ansColIdx = null;
+                foreach ($row as $cIdx => $hCell) {
+                    $hNorm = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', trim((string) ($hCell['text'] ?? '')));
+                    if (preg_match('/kunci\s*jawaban|jawaban|المعنى|الجواب/iu', $hNorm)) {
+                        $ansColIdx = $cIdx;
+                    }
                 }
                 continue;
             }
@@ -2085,7 +2102,8 @@ class ExamDocxService
             $promptParts = [];
             $htmlParts = [];
             $rowImg = null;
-            foreach ($row as $cell) {
+            $rowAnswer = null;
+            foreach ($row as $cIdx => $cell) {
                 $t = trim((string) ($cell['text'] ?? ''));
                 $h = trim((string) ($cell['html'] ?? ''));
                 if ($rowImg === null && !empty($cell['image'])) {
@@ -2103,6 +2121,10 @@ class ExamDocxService
                     $qNum = intval($nm[1]);
                     $t = trim($nm[2]);
                     $h = $this->stripNumberPrefixFromHtml($h, $t);
+                }
+                if ($ansColIdx !== null && $cIdx === $ansColIdx && !empty($promptParts)) {
+                    $rowAnswer = $t;
+                    continue;
                 }
                 $promptParts[] = $t;
                 $htmlParts[] = $h !== '' ? $h : '<p>' . e($t) . '</p>';
@@ -2125,6 +2147,9 @@ class ExamDocxService
             }
 
             $qItem = $this->initEmptyQuestion($qNum, $questionType, $promptPlain, $promptHtml, $rowImg);
+            if ($rowAnswer !== null) {
+                $qItem['correct_answer'] = $rowAnswer;
+            }
             if ($promptHtml !== '' && !str_starts_with($qItem['question_text'], '<p><p>')) {
                 $qItem['question_text'] = str_starts_with($promptHtml, '<p>') ? $promptHtml : '<p>' . $promptHtml . '</p>';
             } else {
@@ -2597,7 +2622,8 @@ class ExamDocxService
 
     private function isSectionSubInstructionLine(string $line): bool
     {
-        return (bool) preg_match('/^(?:Pilihlah\s+(?:satu|salah\s+satu|dua|lebih\s+dari|beberapa|jawaban)\s+.*|Berilah\s+tanda\s+(?:silang|centang).*|Tentukan\s+(?:Benar|pernyataan).*|Pasangkan(?:lah)?\s+.*|Cocokkan(?:lah)?\s+.*|Jodohkan(?:lah)?\s+.*|Isilah\s+(?:titik|kolom|kotak).*|Jawablah\s+pertanyaan.*|Kerjakan(?:lah)?\s+soal.*|Amati(?:lah)?\s+tabel.*|Perhatikan(?:lah)?\s+tabel.*|Petunjuk\s*:.*|Contoh\s*:.*|KOLOM\s+[AB]|JAWABAN|PG|PGK|BENAR\s*\/\s*SALAH|MENJODOHKAN|ISIAN\s+SINGKAT|URAIAN)$/iu', $line);
+        $plainLine = trim((string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $line));
+        return (bool) preg_match('/^(?:Pilihlah\s+(?:satu|salah\s+satu|dua|lebih\s+dari|beberapa|jawaban)\s+.*|Berilah\s+tanda\s+(?:silang|centang).*|Tentukan\s+(?:Benar|pernyataan).*|Pasangkan(?:lah)?\s+.*|Cocokkan(?:lah)?\s+.*|Jodohkan(?:lah)?\s+.*|Isilah\s+(?:titik|kolom|kotak).*|Jawablah\s+pertanyaan.*|Kerjakan(?:lah)?\s+soal.*|Amati(?:lah)?\s+tabel.*|Perhatikan(?:lah)?\s+tabel.*|Petunjuk\s*:.*|Contoh\s*:.*|KOLOM\s+[AB]|JAWABAN|PG|PGK|BENAR\s*\/\s*SALAH|MENJODOHKAN|ISIAN\s+SINGKAT|URAIAN|(?:اختر|إختر|اكمل|أكمل|اجب|أجب|صل|ضع)\s+.*)$/iu', $plainLine);
     }
 
     private function isMatchingTableHeaderLine(string $line): bool
@@ -2786,15 +2812,16 @@ class ExamDocxService
         $cleanLine = str_replace(["ا\u{0654}", "ا\u{0655}", "\u{06D4}"], ['أ', 'إ', '.'], $line);
         $cleanLine = trim(preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', $cleanLine));
         $markerRegex = self::OPTION_MARKER_REGEX;
-        // Support multi-options on one line separated by tabs or 2+ spaces: "A. text   B. text" or "أ. ...  ج. ..."
-        $chunks = preg_split('/(?:\t|\s{2,})(?=\(?' . $markerRegex . '\s*[\.\)])/u', $cleanLine);
+        $dualSuffix = '(?:\s*\(\s*' . $markerRegex . '\s*\))?';
+        // Support multi-options on one line separated by tabs or 2+ spaces: "A. text   B. text" or "A (أ). ...   C (ج). ..."
+        $chunks = preg_split('/(?:\t|\s{2,})(?=\(?' . $markerRegex . $dualSuffix . '\s*[\.\)])/u', $cleanLine);
         $result = [];
 
         // Rejoin alternating standalone marker chunks: ["أ.", "الإِسْمُ", "ج.", "الأَدَاوَتُ"]
         $normalizedChunks = [];
         for ($ci = 0; $ci < count($chunks); $ci++) {
             $ch = trim($chunks[$ci]);
-            if (preg_match('/^\(?' . $markerRegex . '\s*[\.\)]$/u', $ch) && isset($chunks[$ci + 1])) {
+            if (preg_match('/^\(?' . $markerRegex . $dualSuffix . '\s*[\.\)]$/u', $ch) && isset($chunks[$ci + 1])) {
                 $normalizedChunks[] = $ch . ' ' . trim($chunks[$ci + 1]);
                 $ci++;
             } elseif ($ch !== '') {
@@ -2806,8 +2833,8 @@ class ExamDocxService
         // Two-column option recovery: when left column lost its marker (e.g. "سُلَّامٌ   ج. بُسْتَانٌ" -> A + C, B + D)
         if (
             count($chunks) === 2
-            && !preg_match('/^\(?' . $markerRegex . '\s*[\.\)]\s*/u', $chunks[0])
-            && preg_match('/^\(?(' . $markerRegex . ')\s*[\.\)]\s*(.*)$/u', $chunks[1], $rm)
+            && !preg_match('/^\(?' . $markerRegex . $dualSuffix . '\s*[\.\)]\s*/u', $chunks[0])
+            && preg_match('/^\(?(' . $markerRegex . ')' . $dualSuffix . '\s*[\.\)]\s*(.*)$/u', $chunks[1], $rm)
         ) {
             $leftText = trim($chunks[0]);
             $rightLetter = $this->normalizeOptionMarker($rm[1]);
@@ -2831,7 +2858,7 @@ class ExamDocxService
 
         foreach ($chunks as $chunk) {
             $chunk = trim($chunk);
-            if (preg_match('/^\(?(' . $markerRegex . ')\s*[\.\)]\s*(.*)$/u', $chunk, $m)) {
+            if (preg_match('/^\(?(' . $markerRegex . ')' . $dualSuffix . '\s*[\.\)]\s*(.*)$/u', $chunk, $m)) {
                 $letter = $this->normalizeOptionMarker($m[1]);
                 if ($letter === null) {
                     return [];
@@ -2882,7 +2909,7 @@ class ExamDocxService
                 $nextAlts = isset($arabicCounterparts[$nextLetter])
                     ? '(?:' . $nextLetter . '|' . $arabicCounterparts[$nextLetter] . ')'
                     : $nextLetter;
-                $pattern = '/^(.*?)\s+(?:\(' . $nextAlts . '\)|' . $nextAlts . '\s*[\.\)])\s+(.+)$/su';
+                $pattern = '/^(.*?)\s+(?:\(' . $nextAlts . '\)|' . $nextAlts . '(?:\s*\(\s*' . self::OPTION_MARKER_REGEX . '\s*\))?\s*[\.\)])\s+(.+)$/su';
                 if (preg_match($pattern, $currText, $m)) {
                     $left = trim($m[1]);
                     $right = trim($m[2]);
@@ -2908,12 +2935,13 @@ class ExamDocxService
 
     private function hasInlineOptionsSequence(string $text): bool
     {
-        return (bool) preg_match('/(?:^|\s|[.…?!؟:])(?:A|أ|ا|إ|آ)[\.\)]\s+.+?(?:\s|[.…?!؟:])(?:B|ب|C|ج|ت)[\.\)]\s+/us', $text);
+        return (bool) preg_match('/(?:^|\s|[.…?!؟:])(?:A|أ|ا|إ|آ)(?:\s*\(\s*' . self::OPTION_MARKER_REGEX . '\s*\))?[\.\)]\s+.+?(?:\s|[.…?!؟:])(?:B|ب|C|ج|ت)(?:\s*\(\s*' . self::OPTION_MARKER_REGEX . '\s*\))?[\.\)]\s+/us', $text);
     }
 
     private function splitInlineOptionsIntoQuestion(array &$current, string $restPlain, bool $appendPrompt = false): void
     {
-        $parts = preg_split('/(?=(?:(?<=^)|(?<=\s)|(?<=[.…?!؟:]))' . self::OPTION_MARKER_REGEX . '[\.\)]\s+)/u', $restPlain);
+        $dualSuffix = '(?:\s*\(\s*' . self::OPTION_MARKER_REGEX . '\s*\))?';
+        $parts = preg_split('/(?=(?:(?<=^)|(?<=\s)|(?<=[.…?!؟:]))' . self::OPTION_MARKER_REGEX . $dualSuffix . '[\.\)]\s+)/u', $restPlain);
         if (count($parts) <= 1) {
             return;
         }
@@ -2926,7 +2954,7 @@ class ExamDocxService
             }
         }
         foreach ($parts as $part) {
-            if (preg_match('/^(' . self::OPTION_MARKER_REGEX . ')[\.\)]\s*(.*)$/u', trim($part), $m)) {
+            if (preg_match('/^(' . self::OPTION_MARKER_REGEX . ')' . $dualSuffix . '[\.\)]\s*(.*)$/u', trim($part), $m)) {
                 $letter = $this->normalizeOptionMarker($m[1]);
                 if ($letter !== null) {
                     $current['options'][$letter] = trim($m[2]);
