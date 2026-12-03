@@ -452,7 +452,7 @@ class ExamDocxService
                         if ($inMatchingKeyBlock) {
                             $this->applyMatchingKeyLine($joinedRow, $questions, $lastMatchingQuestionRange);
                         } else {
-                            $this->parseBottomAnswerKeysLine($joinedRow, $bottomKeys);
+                            $this->parseBottomAnswerKeysLine($joinedRow, $bottomKeys, true);
                         }
                     }
                     continue;
@@ -564,6 +564,26 @@ class ExamDocxService
             // Exit post-table matching key block or bottom answer key section when a new Section Header or Question starts
             $detectedSectionType = $this->detectSectionHeaderType($line);
             if ($detectedSectionType !== null) {
+                if ($inAnswerKeySection) {
+                    // Stay inside bottom answer key section if the upcoming line/table is still numbered answer keys (e.g. "I. PILIHAN GANDA\n1. B")
+                    for ($la = $idx + 1; $la < count($blocks); $la++) {
+                        $laKind = $blocks[$la]['kind'] ?? '';
+                        if ($laKind === 'paragraph') {
+                            $laText = $this->normalizeLeadingArabicDigits(trim((string) ($blocks[$la]['text'] ?? '')));
+                            if ($laText === '') continue;
+                            if ($this->looksLikeBottomAnswerKeyLine($laText)) {
+                                continue 2;
+                            }
+                            break;
+                        }
+                        if ($laKind === 'table_rows') {
+                            if ($this->looksLikeBottomAnswerKeyTable($blocks[$la]['rows'] ?? [])) {
+                                continue 2;
+                            }
+                            break;
+                        }
+                    }
+                }
                 $inAnswerKeySection = false;
                 $inMatchingKeyBlock = false;
                 $lastMatchingQuestionRange = null;
@@ -588,10 +608,11 @@ class ExamDocxService
             }
 
             // Detect Keterangan / KUNCI JAWABAN header:
-            // - In matching section or right after a matching table -> per-table matching key / explanation block
-            // - Inside an active Essay/Short Answer question -> treat as that question's own answer key (do NOT enter bottom key section!)
+            // - In matching/TF section or right after a matching table -> per-table matching key / explanation block
+            // - Inside an active PG/PGK question when the next line is the key value (not a new numbered list) -> assign to $current
+            // - Inside an active Essay/Short Answer question -> treat as that question's own answer key UNLESS followed by numbered bottom keys
             // - Otherwise -> bottom key section (unless later lines start a real question)
-            if (preg_match('/^(?:\[\s*)?(?:keterangan\s+kunci\s+jawaban(?:\s+(?:menjodohkan|benar\s*[\/\-]\s*salah|pgk?|isian(?:\s+singkat)?|essay|uraian))?|kunci\s+jawaban(?:\s+menjodohkan)?|pembahasan\s+kunci\s+jawaban)(?:\s*\])?\s*:?$/iu', $line)) {
+            if (mb_strlen($line) <= 90 && preg_match('/^(?:[IVX]+\.\s*|\[\s*)?(?:keterangan\s+kunci\s+jawaban(?:\s+.*)?|kunci\s+jawaban(?:\s+(?:pilihan\s+ganda|pgk?|menjodohkan|isian(?:\s+singkat)?|essay|uraian|soal|lengkap|asas|asts|pas|pat|pts|bahasa\s+arab|[\p{L}\d\s\/\-]{1,35}))?|pembahasan(?:\s+(?:dan|&)\s+kunci\s+jawaban|\s+kunci\s+jawaban)?)(?:\s*\])?\s*:?$/iu', $line)) {
                 if (in_array($currentType, ['matching', 'true_false'], true) || ($lastMatchingQuestionRange !== null && !$current)) {
                     if ($current) {
                         $curPlain = trim(strip_tags((string) ($current['question_text'] ?? '')));
@@ -622,17 +643,32 @@ class ExamDocxService
                     $inMatchingKeyBlock = true;
                     continue;
                 }
+                if ($current && in_array($current['question_type'], ['pg', 'pg_complex'], true)) {
+                    for ($la = $idx + 1; $la < count($blocks); $la++) {
+                        if (($blocks[$la]['kind'] ?? '') === 'paragraph') {
+                            $laText = $this->normalizeLeadingArabicDigits(trim((string) ($blocks[$la]['text'] ?? '')));
+                            if ($laText === '') continue;
+                            if (!$this->isQuestionStartLine($laText, null, $questions) && !$this->looksLikeBottomAnswerKeyLine($laText) && $this->detectSectionHeaderType($laText) === null) {
+                                $lastTarget = 'correct_answer';
+                                continue 2;
+                            }
+                            break;
+                        }
+                        break;
+                    }
+                }
                 if ($current && in_array($current['question_type'], ['essay', 'short_answer'], true)) {
-                    // Look ahead: if the next non-empty paragraph is a bottom numbered answer key list ("1. B", "1. ب (B)..."), exit Essay into bottom key section!
+                    // Look ahead: if the next non-empty block is a bottom numbered answer key list/table ("1. B", "1. ب (B)..."), exit Essay into bottom key section!
                     $nextIsBottomKeyList = false;
                     for ($la = $idx + 1; $la < count($blocks); $la++) {
                         if (($blocks[$la]['kind'] ?? '') === 'paragraph') {
                             $laText = $this->normalizeLeadingArabicDigits(trim((string) ($blocks[$la]['text'] ?? '')));
                             if ($laText === '') continue;
-                            $nextIsBottomKeyList = $this->looksLikeBottomAnswerKeyLine($laText);
+                            $nextIsBottomKeyList = $this->looksLikeBottomAnswerKeyLine($laText) || $this->detectSectionHeaderType($laText) !== null;
                             break;
                         }
                         if (($blocks[$la]['kind'] ?? '') === 'table_rows') {
+                            $nextIsBottomKeyList = $this->looksLikeBottomAnswerKeyTable($blocks[$la]['rows'] ?? []);
                             break;
                         }
                     }
@@ -651,10 +687,14 @@ class ExamDocxService
             }
 
             if ($inAnswerKeySection) {
-                if (!$this->looksLikeBottomAnswerKeyLine($line) && $this->isQuestionStartLine($line, null, $questions)) {
+                $existingNums = array_map(fn($q) => intval($q['question_number'] ?? 0), $questions);
+                $isExistingBottomKeyNum = preg_match('/^(\d{1,3})\s*[\.\)\:\-]\s*(\S.+)$/u', $line, $ebm)
+                    && in_array(intval($ebm[1]), $existingNums, true)
+                    && !preg_match('/[?؟]\s*$/u', trim($ebm[2]));
+                if (!$this->looksLikeBottomAnswerKeyLine($line) && !$isExistingBottomKeyNum && $this->isQuestionStartLine($line, null, $questions)) {
                     $inAnswerKeySection = false;
                 } else {
-                    $this->parseBottomAnswerKeysLine($line, $bottomKeys);
+                    $this->parseBottomAnswerKeysLine($line, $bottomKeys, $isExistingBottomKeyNum);
                     continue;
                 }
             }
@@ -815,8 +855,13 @@ class ExamDocxService
                     $lastTarget = 'option:' . $lKey;
                 }
             } elseif ($lastTarget === 'correct_answer') {
-                $existingKey = trim((string) ($current['correct_answer'] ?? ''));
-                $current['correct_answer'] = $existingKey !== '' ? ($existingKey . "\n" . $line) : $line;
+                if (in_array($current['question_type'], ['pg', 'pg_complex'], true)) {
+                    $current['correct_answer'] = $this->normalizeAnswerKeyForType($current['question_type'], $line);
+                    $lastTarget = null;
+                } else {
+                    $existingKey = trim((string) ($current['correct_answer'] ?? ''));
+                    $current['correct_answer'] = $existingKey !== '' ? ($existingKey . "\n" . $line) : $line;
+                }
             } else {
                 // Skip pure instruction sub-heading inside section like "Pilihlah salah satu jawaban..."
                 if ($this->isSectionSubInstructionLine($line) && trim(strip_tags($current['question_text'])) === '') {
@@ -3037,14 +3082,37 @@ class ExamDocxService
         return false;
     }
 
+    private function looksLikeBottomAnswerKeyTable(array $rawRows): bool
+    {
+        if (empty($rawRows)) {
+            return false;
+        }
+        $firstJoined = strtolower(trim(implode(' ', array_map(fn($c) => trim((string) ($c['text'] ?? '')), $rawRows[0]))));
+        if (preg_match('/\b(no|nomor)\b/i', $firstJoined) && preg_match('/\b(kunci|jawaban)\b/i', $firstJoined)) {
+            return true;
+        }
+        $keyVotes = 0;
+        foreach ($rawRows as $r) {
+            $nonEmpty = array_values(array_filter(array_map(fn($c) => trim((string) ($c['text'] ?? '')), $r), fn($t) => $t !== ''));
+            if (count($nonEmpty) >= 2 && preg_match('/^\d{1,3}[\.\)]?$/', $this->normalizeLeadingArabicDigits($nonEmpty[0]))) {
+                $k = trim(str_replace(["ا\u{0654}", "ا\u{0655}"], ['أ', 'إ'], $nonEmpty[1]));
+                if (preg_match('/^\(?(' . self::OPTION_MARKER_REGEX . ')\)?(?:\s|$|[\.\)—–\-:])/u', $k) || preg_match('/^(?:benar|salah|b|s)$/i', $k)) {
+                    $keyVotes++;
+                }
+            }
+        }
+        return $keyVotes >= 2;
+    }
+
     private function looksLikeBottomAnswerKeyLine(string $line): bool
     {
         $clean = trim(str_replace(["ا\u{0654}", "ا\u{0655}", "\u{06D4}"], ['أ', 'إ', '.'], $line));
         return (bool) preg_match('/^\d{1,3}\s*[\.\)\:\-]\s*(?:(?:[A-Ea-e](?:\s*[,;]\s*[A-Ea-e])+)|benar|salah|(?:[A-Ea-e]|أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)(?=\s*(?:[\.\)\(,;—–\-:]|\d|$)))(?:\s*\([A-Ea-e]\))?(?:\s+(?:\d{1,3}\s*[\.\)\:\-]|(?:[—–\-:]|\()\S*)|$)/iu', $clean)
-            || (bool) preg_match('/^\d{1,3}\s*[\.\)\:\-]\s*(?:[A-Ea-e]|أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)\s*[\.\)]?\s*[—–\-:]/iu', $clean);
+            || (bool) preg_match('/^\d{1,3}\s*[\.\)\:\-]\s*(?:[A-Ea-e]|أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)\s*[\.\)]?\s*[—–\-:]/iu', $clean)
+            || (bool) preg_match('/^\d{1,3}\s*[\.\)\:\-]\s*(?:أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)\s*\([A-Ea-e]\)/iu', $clean);
     }
 
-    private function parseBottomAnswerKeysLine(string $line, array &$bottomKeys): void
+    private function parseBottomAnswerKeysLine(string $line, array &$bottomKeys, bool $allowFreeText = false): void
     {
         $clean = trim(str_replace(["ا\u{0654}", "ا\u{0655}", "\u{06D4}"], ['أ', 'إ', '.'], $line));
         // Multi-item single line: e.g. "1. B   2. D   3. C" or "1. ب   2. د"
@@ -3056,8 +3124,8 @@ class ExamDocxService
             return;
         }
 
-        // Single-item line (supports "1. B", "1. ب", "1. ب (B) — teks", "1. A, C, D", "31. Benar")
-        if (preg_match('/^(\d{1,3})\s*[\.\)\:\-]\s*(?:([A-Ea-e](?:\s*,\s*[A-Ea-e])+)|(' . self::OPTION_MARKER_REGEX . ')(?:\s*\(\s*([A-Ea-e])\s*\))?(?:\s*[\.\)]?\s*(?:[—–\-:]\s*.*)?)?|(benar|salah))$/iu', $clean, $sm)) {
+        // Single-item line (supports "1. B", "1. ب", "1. ب (B) teks", "1. ب (B) — teks", "1. A, C, D", "31. Benar")
+        if (preg_match('/^(\d{1,3})\s*[\.\)\:\-]\s*(?:([A-Ea-e](?:\s*,\s*[A-Ea-e])+)|(' . self::OPTION_MARKER_REGEX . ')(?:\s*\(\s*([A-Ea-e])\s*\)(?:\s+.*)?|\s*[\.\)]?\s*(?:[—–\-:]\s*.*)?)?|(benar|salah))$/iu', $clean, $sm)) {
             $num = intval($sm[1]);
             if (!empty($sm[2])) {
                 $bottomKeys[$num] = trim($sm[2]);
@@ -3068,6 +3136,11 @@ class ExamDocxService
             } elseif (!empty($sm[5])) {
                 $bottomKeys[$num] = trim($sm[5]);
             }
+            return;
+        }
+
+        if ($allowFreeText && preg_match('/^(\d{1,3})\s*[\.\)\:\-]\s*(\S.+)$/u', $clean, $fm)) {
+            $bottomKeys[intval($fm[1])] = trim($fm[2]);
         }
     }
 
