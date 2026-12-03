@@ -356,7 +356,12 @@
             max-height: 120px !important;
         }
 
-        /* KHUSUS BAHASA ARAB: MODE RTL (NOMOR, SOAL, KOLOM, DAN OPSI DARI KANAN KE KIRI) */
+        /* Paragraf campuran (Arab + Indonesia) otomatis mengikuti arah karakter pertama per baris */
+        .q-text p {
+            unicode-bidi: plaintext;
+        }
+
+        /* KHUSUS BAHASA ARAB: MODE OTOMATIS (PER BUTIR) & MODE SEMUA KANAN (RTL) */
         body.arabic-rtl .content-container {
             direction: rtl;
             text-align: right;
@@ -366,11 +371,13 @@
             direction: ltr;
             text-align: left;
         }
-        body.arabic-rtl .question-item {
+        body.arabic-rtl .question-item,
+        body.arabic-auto .question-item.is-arabic-rtl {
             direction: rtl;
             text-align: right;
         }
-        body.arabic-rtl .q-number {
+        body.arabic-rtl .q-number,
+        body.arabic-auto .question-item.is-arabic-rtl > .q-number {
             float: right;
             width: 24px;
             text-align: right;
@@ -379,43 +386,70 @@
         body.arabic-rtl .q-side-box,
         body.arabic-rtl .options-container,
         body.arabic-rtl .short-answer-line,
-        body.arabic-rtl .answer-key-box {
+        body.arabic-rtl .answer-key-box,
+        body.arabic-auto .question-item.is-arabic-rtl > .q-text,
+        body.arabic-auto .question-item.is-arabic-rtl > .q-side-box,
+        body.arabic-auto .question-item.is-arabic-rtl > .short-answer-line,
+        body.arabic-auto .question-item.is-arabic-rtl > .answer-key-box {
             margin-left: 0 !important;
             margin-right: 26px !important;
             text-align: right;
         }
-        body.arabic-rtl .q-side-text-inner {
+        body.arabic-rtl .q-side-text-inner,
+        body.arabic-auto .question-item.is-arabic-rtl .q-side-text-inner {
             text-align: right;
         }
-        body.arabic-rtl .q-img:not(.q-img-side) {
+        body.arabic-rtl .q-img:not(.q-img-side),
+        body.arabic-auto .question-item.is-arabic-rtl > .q-img:not(.q-img-side) {
             margin-left: 0 !important;
             margin-right: 26px !important;
         }
-        body.arabic-rtl.density-compact .q-img:not(.q-img-side) {
+        body.arabic-rtl.density-compact .q-img:not(.q-img-side),
+        body.arabic-auto.density-compact .question-item.is-arabic-rtl > .q-img:not(.q-img-side) {
             margin-left: 0 !important;
             margin-right: 24px !important;
         }
-        body.arabic-rtl .q-img.q-img-above {
+        body.arabic-rtl .q-img.q-img-above,
+        body.arabic-auto .question-item.is-arabic-rtl .q-img.q-img-above {
             margin-right: 0 !important;
         }
-        body.arabic-rtl .options-list {
+        body.arabic-auto .options-container.is-opts-rtl {
+            direction: rtl;
+            text-align: right;
+            margin-left: 0 !important;
+            margin-right: 26px !important;
+        }
+        body.arabic-auto .options-container:not(.is-opts-rtl) {
+            direction: ltr;
+            text-align: left;
+            margin-left: 22px !important;
+            margin-right: 0 !important;
+        }
+        body.arabic-rtl .options-list,
+        body.arabic-auto .options-container.is-opts-rtl .options-list {
             padding-left: 0 !important;
             padding-right: 0 !important;
         }
-        body.arabic-rtl .options-grid-table td {
+        body.arabic-rtl .options-grid-table td,
+        body.arabic-auto .options-container.is-opts-rtl .options-grid-table td {
             padding: 1.5px 0 1.5px 8px !important;
             text-align: right;
         }
-        body.arabic-rtl .opt-box {
+        body.arabic-rtl .opt-box,
+        body.arabic-auto .options-container.is-opts-rtl .opt-box {
             margin-right: 0;
             margin-left: 4px;
         }
         body.arabic-rtl .opt-label,
-        body.arabic-rtl .opt-label-complex {
+        body.arabic-rtl .opt-label-complex,
+        body.arabic-auto .options-container.is-opts-rtl .opt-label,
+        body.arabic-auto .options-container.is-opts-rtl .opt-label-complex {
             text-align: right;
         }
         body.arabic-rtl .q-text table:not(.q-side-layout-table),
-        body.arabic-rtl table.akm-table {
+        body.arabic-rtl table.akm-table,
+        body.arabic-auto .question-item.is-arabic-rtl .q-text table:not(.q-side-layout-table),
+        body.arabic-auto .question-item.is-arabic-rtl table.akm-table {
             direction: rtl;
             text-align: right;
         }
@@ -724,7 +758,7 @@
     $rawCodeCheck = strtoupper(trim(preg_replace('/\d+/', '', $package->subject->code ?? '')));
     $isArabicSubject = str_contains($rawSubjCheck, 'bahasa arab') || str_contains($rawSubjCheck, 'arab') || $rawCodeCheck === 'BA';
 @endphp
-<body class="density-compact scale-100 paper-f4 {{ $isArabicSubject ? 'arabic-rtl' : '' }}">
+<body class="density-compact scale-100 paper-f4 {{ $isArabicSubject ? 'arabic-auto' : '' }}">
     <!-- FLOATING INTERACTIVE CONTROLLER (SCREEN ONLY) -->
     <div class="no-print print-toolbar">
         <div class="toolbar-wrapper">
@@ -794,11 +828,12 @@
                 </div>
 
                 @if ($isArabicSubject)
-                    <!-- Khusus Bahasa Arab: Kontrol RTL, Angka, & Label Opsi -->
+                    <!-- Khusus Bahasa Arab: Kontrol Mode Per-Butir / RTL, Angka, & Label Opsi -->
                     <div class="toolbar-group">
                         <span class="group-label">Arab:</span>
-                        <button type="button" class="btn-tool active active-green" id="btn-rtl-on" onclick="setArabicRtl(true)">Dari Kanan</button>
-                        <button type="button" class="btn-tool" id="btn-rtl-off" onclick="setArabicRtl(false)">Dari Kiri</button>
+                        <button type="button" class="btn-tool active active-green" id="btn-rtl-auto" onclick="setArabicMode('auto')">Otomatis</button>
+                        <button type="button" class="btn-tool" id="btn-rtl-on" onclick="setArabicMode('rtl')">Semua Kanan</button>
+                        <button type="button" class="btn-tool" id="btn-rtl-off" onclick="setArabicMode('ltr')">Semua Kiri</button>
                     </div>
                     <div class="toolbar-group">
                         <span class="group-label">Nomor:</span>
@@ -807,8 +842,9 @@
                     </div>
                     <div class="toolbar-group">
                         <span class="group-label">Opsi:</span>
-                        <button type="button" class="btn-tool active" id="btn-opt-hijaiyah" onclick="setArabicOptionLabels(true)">أ، ب، ج، د</button>
-                        <button type="button" class="btn-tool" id="btn-opt-latin" onclick="setArabicOptionLabels(false)">a, b, c, d</button>
+                        <button type="button" class="btn-tool active" id="btn-opt-auto" onclick="setArabicOptionLabels('auto')">Otomatis</button>
+                        <button type="button" class="btn-tool" id="btn-opt-hijaiyah" onclick="setArabicOptionLabels('hijaiyah')">أ، ب، ج، د</button>
+                        <button type="button" class="btn-tool" id="btn-opt-latin" onclick="setArabicOptionLabels('latin')">a, b, c, d</button>
                     </div>
                 @endif
 
@@ -1086,11 +1122,15 @@
             <p class="section-desc" style="font-weight: bold; margin: 4px 0 8px 0;">Pilihlah salah satu jawaban yang paling tepat!</p>
 
             @foreach ($pgQuestions as $q)
-                <div class="question-item">
+                @php
+                    $isQArabic = $isArabicSubject && \App\Services\ExamDocxService::isArabicRtlStem($q->question_text);
+                    $rawOpts = is_array($q->options) ? $q->options : json_decode($q->options, true);
+                    $isOptsArabic = $isArabicSubject && \App\Services\ExamDocxService::isArabicRtlOptions($rawOpts);
+                @endphp
+                <div class="question-item {{ $isQArabic ? 'is-arabic-rtl' : '' }}">
                     {!! render_exam_question_stem($q, true) !!}
 
                     @php
-                        $rawOpts = is_array($q->options) ? $q->options : json_decode($q->options, true);
                         $alphaMap = ['A' => 'a', 'B' => 'b', 'C' => 'c', 'D' => 'd', 'E' => 'e'];
                         $hijaiyahMap = ['A' => 'أ', 'B' => 'ب', 'C' => 'ج', 'D' => 'د', 'E' => 'هـ'];
                         $validOpts = [];
@@ -1115,7 +1155,7 @@
                                         'lower' => $lKey,
                                         'latin_label' => $lKey . '.',
                                         'arab_label' => $hKey . '.',
-                                        'label' => $isArabicSubject ? ($hKey . '.') : ($lKey . '.'),
+                                        'label' => $isOptsArabic ? ($hKey . '.') : ($lKey . '.'),
                                         'val' => $val,
                                         'is_correct' => ($showKeys && strtoupper($q->correct_answer ?? '') === $uKey),
                                     ];
@@ -1126,7 +1166,7 @@
                         $isShortOpts = (count($validOpts) >= 3 && count($validOpts) <= 5 && !$hasComplexHtml && $maxOptLen <= 32);
                     @endphp
                     @if (!empty($validOpts))
-                        <div class="options-container">
+                        <div class="options-container {{ $isOptsArabic ? 'is-opts-rtl' : '' }}">
                             @if ($isShortOpts)
                                 <table class="options-grid-table" style="width: 100%; border-collapse: collapse; border: none; margin: 2px 0;">
                                     <tbody>
@@ -1186,11 +1226,15 @@
             <p class="section-desc" style="font-weight: bold; margin: 4px 0 8px 0;">Pilihlah lebih dari satu jawaban yang benar dengan memberi tanda centang (✓) pada kotak pilihan jawaban!</p>
 
             @foreach ($pgComplexQuestions as $q)
-                <div class="question-item">
+                @php
+                    $isQArabic = $isArabicSubject && \App\Services\ExamDocxService::isArabicRtlStem($q->question_text);
+                    $rawOpts = is_array($q->options) ? $q->options : json_decode($q->options, true);
+                    $isOptsArabic = $isArabicSubject && \App\Services\ExamDocxService::isArabicRtlOptions($rawOpts);
+                @endphp
+                <div class="question-item {{ $isQArabic ? 'is-arabic-rtl' : '' }}">
                     {!! render_exam_question_stem($q, true) !!}
 
                     @php
-                        $rawOpts = is_array($q->options) ? $q->options : json_decode($q->options, true);
                         $alphaMap = ['A' => 'a', 'B' => 'b', 'C' => 'c', 'D' => 'd', 'E' => 'e'];
                         $hijaiyahMap = ['A' => 'أ', 'B' => 'ب', 'C' => 'ج', 'D' => 'د', 'E' => 'هـ'];
                         $keys = array_map('trim', explode(',', strtoupper($q->correct_answer ?? '')));
@@ -1216,7 +1260,7 @@
                                         'lower' => $lKey,
                                         'latin_label' => $lKey . '.',
                                         'arab_label' => $hKey . '.',
-                                        'label' => $isArabicSubject ? ($hKey . '.') : ($lKey . '.'),
+                                        'label' => $isOptsArabic ? ($hKey . '.') : ($lKey . '.'),
                                         'val' => $val,
                                         'is_correct' => ($showKeys && in_array($uKey, $keys)),
                                     ];
@@ -1227,7 +1271,7 @@
                         $isShortOpts = (count($validOpts) >= 3 && count($validOpts) <= 5 && !$hasComplexHtml && $maxOptLen <= 32);
                     @endphp
                     @if (!empty($validOpts))
-                        <div class="options-container">
+                        <div class="options-container {{ $isOptsArabic ? 'is-opts-rtl' : '' }}">
                             @if ($isShortOpts)
                                 <table class="options-grid-table" style="width: 100%; border-collapse: collapse; border: none; margin: 2px 0;">
                                     <tbody>
@@ -1368,7 +1412,8 @@
             {{-- 3B. JIKA ADA SOAL MODE MATRIKS AKM (1 Soal Banyak Pernyataan) --}}
             @if (!empty($matrixTfList))
                 @foreach ($matrixTfList as $q)
-                    <div class="question-item">
+                    @php $isQArabic = $isArabicSubject && \App\Services\ExamDocxService::isArabicRtlStem($q->question_text); @endphp
+                    <div class="question-item {{ $isQArabic ? 'is-arabic-rtl' : '' }}">
                         {!! render_exam_question_stem($q, true) !!}
 
                         @php
@@ -1546,7 +1591,8 @@
                     </p>
                 @endif
                 @foreach ($matrixMatchingList as $q)
-                    <div class="question-item">
+                    @php $isQArabic = $isArabicSubject && \App\Services\ExamDocxService::isArabicRtlStem($q->question_text); @endphp
+                    <div class="question-item {{ $isQArabic ? 'is-arabic-rtl' : '' }}">
                         {!! render_exam_question_stem($q, true) !!}
 
                         @php
@@ -1598,7 +1644,8 @@
             <p class="section-desc" style="font-weight: bold; margin: 4px 0 8px 0;">Jawablah pertanyaan-pertanyaan berikut dengan singkat dan tepat!</p>
 
             @foreach ($shortAnswerQuestions as $q)
-                <div class="question-item">
+                @php $isQArabic = $isArabicSubject && \App\Services\ExamDocxService::isArabicRtlStem($q->question_text); @endphp
+                <div class="question-item {{ $isQArabic ? 'is-arabic-rtl' : '' }}">
                     {!! render_exam_question_stem($q, true) !!}
 
                     <div class="short-answer-line">
@@ -1620,7 +1667,8 @@
             <p class="section-desc" style="font-weight: bold; margin: 4px 0 8px 0;">Jawablah pertanyaan-pertanyaan berikut dengan jelas dan tepat!</p>
 
             @foreach ($essayQuestions as $q)
-                <div class="question-item">
+                @php $isQArabic = $isArabicSubject && \App\Services\ExamDocxService::isArabicRtlStem($q->question_text); @endphp
+                <div class="question-item {{ $isQArabic ? 'is-arabic-rtl' : '' }}">
                     {!! render_exam_question_stem($q, true) !!}
 
                     @if ($showKeys && !empty($q->correct_answer))
@@ -1718,17 +1766,20 @@
             if (activeBtn) activeBtn.classList.add('active');
         }
 
-        function setArabicRtl(enable) {
+        function setArabicMode(mode) {
+            const btnAuto = document.getElementById('btn-rtl-auto');
             const btnOn = document.getElementById('btn-rtl-on');
             const btnOff = document.getElementById('btn-rtl-off');
-            if (enable) {
+            document.body.classList.remove('arabic-auto', 'arabic-rtl');
+            [btnAuto, btnOn, btnOff].forEach(b => b && b.classList.remove('active', 'active-green'));
+            if (mode === 'auto') {
+                document.body.classList.add('arabic-auto');
+                if (btnAuto) btnAuto.classList.add('active', 'active-green');
+            } else if (mode === 'rtl') {
                 document.body.classList.add('arabic-rtl');
                 if (btnOn) btnOn.classList.add('active', 'active-green');
-                if (btnOff) btnOff.classList.remove('active');
             } else {
-                document.body.classList.remove('arabic-rtl');
                 if (btnOff) btnOff.classList.add('active');
-                if (btnOn) btnOn.classList.remove('active', 'active-green');
             }
         }
 
@@ -1744,16 +1795,24 @@
             }
         }
 
-        function setArabicOptionLabels(useHijaiyah) {
+        function setArabicOptionLabels(mode) {
+            const btnAuto = document.getElementById('btn-opt-auto');
             const btnHij = document.getElementById('btn-opt-hijaiyah');
             const btnLat = document.getElementById('btn-opt-latin');
             document.querySelectorAll('.opt-label[data-latin][data-arab], .opt-letter[data-latin][data-arab]').forEach(el => {
-                el.textContent = useHijaiyah ? el.getAttribute('data-arab') : el.getAttribute('data-latin');
+                if (mode === 'hijaiyah') {
+                    el.textContent = el.getAttribute('data-arab');
+                } else if (mode === 'latin') {
+                    el.textContent = el.getAttribute('data-latin');
+                } else {
+                    const container = el.closest('.options-container');
+                    const useArab = container && container.classList.contains('is-opts-rtl');
+                    el.textContent = useArab ? el.getAttribute('data-arab') : el.getAttribute('data-latin');
+                }
             });
-            if (btnHij && btnLat) {
-                btnHij.classList.toggle('active', !!useHijaiyah);
-                btnLat.classList.toggle('active', !useHijaiyah);
-            }
+            if (btnAuto) btnAuto.classList.toggle('active', mode === 'auto');
+            if (btnHij) btnHij.classList.toggle('active', mode === 'hijaiyah');
+            if (btnLat) btnLat.classList.toggle('active', mode === 'latin');
         }
 
         function updateExamEvent() {
@@ -1934,42 +1993,68 @@
                     });
                 });
 
-                const isArabicRtl = document.body.classList.contains('arabic-rtl');
+                const isFullArabicRtl = document.body.classList.contains('arabic-rtl');
+                const isAutoArabic = document.body.classList.contains('arabic-auto');
 
                 cloneContainer.querySelectorAll('table.options-grid-table').forEach(tbl => {
+                    const parentOpt = tbl.closest('.options-container');
+                    const tblRtl = isFullArabicRtl || (isAutoArabic && parentOpt && parentOpt.classList.contains('is-opts-rtl'));
                     tbl.setAttribute('border', '0');
                     tbl.setAttribute('cellspacing', '0');
                     tbl.setAttribute('cellpadding', '0');
                     tbl.style.borderCollapse = 'collapse';
                     tbl.style.border = 'none';
                     tbl.style.width = '100%';
-                    if (isArabicRtl) tbl.style.direction = 'rtl';
+                    tbl.style.direction = tblRtl ? 'rtl' : 'ltr';
                     tbl.style.pageBreakInside = 'avoid';
                     tbl.style.breakInside = 'avoid';
                     tbl.style.fontFamily = "'Times New Roman', Times, serif";
                     tbl.querySelectorAll('td').forEach(c => {
                         c.style.border = 'none';
-                        c.style.padding = isArabicRtl ? '1.5pt 0 1.5pt 6pt' : '1.5pt 6pt 1.5pt 0';
+                        c.style.padding = tblRtl ? '1.5pt 0 1.5pt 6pt' : '1.5pt 6pt 1.5pt 0';
                         c.style.verticalAlign = 'top';
-                        if (isArabicRtl) c.style.textAlign = 'right';
+                        c.style.textAlign = tblRtl ? 'right' : 'left';
                         c.style.fontFamily = "'Times New Roman', Times, serif";
                     });
                 });
 
-                // Perapian proteksi putus nomor butir soal
+                // Perapian proteksi putus nomor butir soal (per-butir pada mode otomatis Bahasa Arab)
                 cloneContainer.querySelectorAll('.question-item').forEach(qi => {
+                    const qRtl = isFullArabicRtl || (isAutoArabic && qi.classList.contains('is-arabic-rtl'));
                     qi.style.pageBreakInside = 'avoid';
                     qi.style.breakInside = 'avoid';
                     qi.style.marginBottom = '6pt';
-                    qi.style.direction = isArabicRtl ? 'rtl' : 'ltr';
-                    qi.style.textAlign = isArabicRtl ? 'right' : 'justify';
+                    qi.style.direction = qRtl ? 'rtl' : 'ltr';
+                    qi.style.textAlign = qRtl ? 'right' : 'justify';
                     qi.style.fontFamily = "'Times New Roman', Times, serif";
+
+                    const qNum = qi.querySelector(':scope > .q-number');
+                    if (qNum) {
+                        qNum.style.float = qRtl ? 'right' : 'left';
+                        qNum.style.textAlign = qRtl ? 'right' : 'left';
+                    }
+                    qi.querySelectorAll(':scope > .q-text, :scope > .q-side-box').forEach(el => {
+                        el.style.marginLeft = qRtl ? '0pt' : '20pt';
+                        el.style.marginRight = qRtl ? '20pt' : '0pt';
+                        el.style.textAlign = qRtl ? 'right' : 'left';
+                    });
+                    const optCont = qi.querySelector(':scope > .options-container');
+                    if (optCont) {
+                        const optRtl = isFullArabicRtl || (isAutoArabic && optCont.classList.contains('is-opts-rtl'));
+                        optCont.style.direction = optRtl ? 'rtl' : 'ltr';
+                        optCont.style.textAlign = optRtl ? 'right' : 'left';
+                        optCont.style.marginLeft = optRtl ? '0pt' : '20pt';
+                        optCont.style.marginRight = optRtl ? '20pt' : '0pt';
+                    }
                 });
 
                 // Perapian baris jawaban isian singkat & kotak kunci pada ekspor Word
                 cloneContainer.querySelectorAll('.short-answer-line').forEach(el => {
-                    el.style.marginLeft = isArabicRtl ? '0pt' : '16pt';
-                    el.style.marginRight = isArabicRtl ? '18pt' : '0pt';
+                    const parentQi = el.closest('.question-item');
+                    const qRtl = isFullArabicRtl || (isAutoArabic && parentQi && parentQi.classList.contains('is-arabic-rtl'));
+                    el.style.marginLeft = qRtl ? '0pt' : '16pt';
+                    el.style.marginRight = qRtl ? '18pt' : '0pt';
+                    el.style.direction = qRtl ? 'rtl' : 'ltr';
                     el.style.marginTop = '3pt';
                     el.style.fontSize = '9.5pt';
                     const dots = el.querySelector('.short-answer-dots');
@@ -1981,8 +2066,10 @@
                     }
                 });
                 cloneContainer.querySelectorAll('.answer-key-box').forEach(el => {
-                    el.style.marginLeft = isArabicRtl ? '0pt' : '16pt';
-                    el.style.marginRight = isArabicRtl ? '18pt' : '0pt';
+                    const parentQi = el.closest('.question-item');
+                    const qRtl = isFullArabicRtl || (isAutoArabic && parentQi && parentQi.classList.contains('is-arabic-rtl'));
+                    el.style.marginLeft = qRtl ? '0pt' : '16pt';
+                    el.style.marginRight = qRtl ? '18pt' : '0pt';
                 });
 
                 let wordHtml = `
@@ -2027,13 +2114,13 @@ xmlns="http://www.w3.org/TR/REC-html40">
       column-gap: 18pt;
       mso-column-count: 2;
       mso-column-gap: 18pt;
-      text-align: ${isArabicRtl ? 'right' : 'justify'};
-      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
+      text-align: ${isFullArabicRtl ? 'right' : 'justify'};
+      direction: ${isFullArabicRtl ? 'rtl' : 'ltr'};
     }
     .content-container {
       width: 100%;
-      text-align: ${isArabicRtl ? 'right' : 'justify'};
-      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
+      text-align: ${isFullArabicRtl ? 'right' : 'justify'};
+      direction: ${isFullArabicRtl ? 'rtl' : 'ltr'};
       font-family: 'Times New Roman', Times, serif;
     }
     .question-item {
@@ -2041,24 +2128,24 @@ xmlns="http://www.w3.org/TR/REC-html40">
       break-inside: avoid;
       mso-pagination: lines-together;
       margin-bottom: 6pt;
-      text-align: ${isArabicRtl ? 'right' : 'justify'};
-      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
+      text-align: ${isFullArabicRtl ? 'right' : 'justify'};
+      direction: ${isFullArabicRtl ? 'rtl' : 'ltr'};
       font-family: 'Times New Roman', Times, serif;
       font-size: ${fontSizeCss};
     }
     .q-number {
       font-weight: bold;
-      float: ${isArabicRtl ? 'right' : 'left'};
+      float: ${isFullArabicRtl ? 'right' : 'left'};
       width: 18pt;
-      text-align: ${isArabicRtl ? 'right' : 'left'};
+      text-align: ${isFullArabicRtl ? 'right' : 'left'};
       font-family: 'Times New Roman', Times, serif;
     }
     .q-text, .q-side-box {
-      margin-left: ${isArabicRtl ? '0pt' : '20pt'};
-      margin-right: ${isArabicRtl ? '20pt' : '0pt'};
+      margin-left: ${isFullArabicRtl ? '0pt' : '20pt'};
+      margin-right: ${isFullArabicRtl ? '20pt' : '0pt'};
       display: block;
       text-indent: 0pt;
-      text-align: ${isArabicRtl ? 'right' : 'left'};
+      text-align: ${isFullArabicRtl ? 'right' : 'left'};
       font-family: 'Times New Roman', Times, serif;
     }
     .q-text p, .q-text div, .q-text span {
@@ -2066,23 +2153,23 @@ xmlns="http://www.w3.org/TR/REC-html40">
       font-family: 'Times New Roman', Times, serif !important;
     }
     .options-container {
-      margin-left: ${isArabicRtl ? '0pt' : '20pt'};
-      margin-right: ${isArabicRtl ? '20pt' : '0pt'};
-      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
-      text-align: ${isArabicRtl ? 'right' : 'left'};
+      margin-left: ${isFullArabicRtl ? '0pt' : '20pt'};
+      margin-right: ${isFullArabicRtl ? '20pt' : '0pt'};
+      direction: ${isFullArabicRtl ? 'rtl' : 'ltr'};
+      text-align: ${isFullArabicRtl ? 'right' : 'left'};
     }
     .options-grid-table {
       width: 100%;
       border-collapse: collapse;
       border: none;
       margin: 2pt 0;
-      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
+      direction: ${isFullArabicRtl ? 'rtl' : 'ltr'};
     }
     .options-grid-table td {
       border: none;
       vertical-align: top;
-      padding: ${isArabicRtl ? '1.5pt 0 1.5pt 6pt' : '1.5pt 6pt 1.5pt 0'};
-      text-align: ${isArabicRtl ? 'right' : 'left'};
+      padding: ${isFullArabicRtl ? '1.5pt 0 1.5pt 6pt' : '1.5pt 6pt 1.5pt 0'};
+      text-align: ${isFullArabicRtl ? 'right' : 'left'};
       font-family: 'Times New Roman', Times, serif;
       font-size: ${fontSizeCss};
     }
@@ -2240,7 +2327,7 @@ xmlns="http://www.w3.org/TR/REC-html40">
     </div>
 
     <!-- BUTIR SOAL -->
-    <div class="content-container ${is2Col ? 'col-2' : ''}" ${isArabicRtl ? 'dir="rtl"' : ''}>
+    <div class="content-container ${is2Col ? 'col-2' : ''}" ${isFullArabicRtl ? 'dir="rtl"' : ''}>
       ${cloneContainer.innerHTML}
     </div>
   </div>

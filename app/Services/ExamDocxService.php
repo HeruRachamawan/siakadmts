@@ -1611,7 +1611,8 @@ class ExamDocxService
         $imgPos = in_array($q->image_position ?? 'below', ['below', 'right', 'left', 'above'], true)
             ? ($q->image_position ?? 'below')
             : 'below';
-        $bidiXml = $isArabicSubject ? '<w:bidi/>' : '';
+        $isRtlStem = $isArabicSubject && self::isArabicRtlStem($rawHtml);
+        $bidiXml = $isRtlStem ? '<w:bidi/>' : '';
 
         $paragraphs = $this->splitHtmlIntoParagraphFragments($rawHtml);
         $textParasXml = '';
@@ -1628,7 +1629,7 @@ class ExamDocxService
 
         $customImgH = !empty($q->image_height) ? max(25, min(300, intval($q->image_height))) : null;
         $imgXml = !empty($q->question_image)
-            ? $this->tryBuildQuestionImageXml($q->question_image, $mediaFiles, $nextRelNum, in_array($imgPos, ['right', 'left'], true) ? 180 : 450, $isArabicSubject, $customImgH)
+            ? $this->tryBuildQuestionImageXml($q->question_image, $mediaFiles, $nextRelNum, in_array($imgPos, ['right', 'left'], true) ? 180 : 450, $isRtlStem, $customImgH)
             : '';
 
         if ($imgXml !== '' && $imgPos === 'above') {
@@ -1647,15 +1648,17 @@ class ExamDocxService
 
         // Options for PG & PG Kompleks
         $opts = is_array($q->options) ? $q->options : (json_decode((string) $q->options, true) ?: []);
+        $isRtlOpts = $isArabicSubject && self::isArabicRtlOptions($opts);
+        $optBidiXml = $isRtlOpts ? '<w:bidi/>' : '';
         $hijaiyahOptMap = ['A' => 'أ', 'B' => 'ب', 'C' => 'ج', 'D' => 'د', 'E' => 'هـ'];
         if (in_array($q->question_type, ['pg', 'pg_complex'], true)) {
             foreach (['A', 'B', 'C', 'D', 'E'] as $letter) {
                 if (!isset($opts[$letter]) || ($letter === 'E' && trim((string) $opts[$letter]) === '')) {
                     continue;
                 }
-                $displayLetter = $isArabicSubject ? ($hijaiyahOptMap[$letter] ?? $letter) : $letter;
+                $displayLetter = $isRtlOpts ? ($hijaiyahOptMap[$letter] ?? $letter) : $letter;
                 $optRuns = $this->htmlFragmentToWordRuns(e((string) $opts[$letter]));
-                $xml .= '<w:p><w:pPr>' . $bidiXml . '<w:spacing w:before="10" w:after="20"/><w:ind w:left="540" w:hanging="240"/></w:pPr>'
+                $xml .= '<w:p><w:pPr>' . $optBidiXml . '<w:spacing w:before="10" w:after="20"/><w:ind w:left="540" w:hanging="240"/></w:pPr>'
                     . '<w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">' . $this->xmlEsc("{$displayLetter}. ") . '</w:t></w:r>'
                     . $optRuns
                     . '</w:p>';
@@ -1707,6 +1710,55 @@ class ExamDocxService
             . '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
             . '</pic:pic></a:graphicData></a:graphic>'
             . '</wp:inline></w:drawing></w:r></w:p>';
+    }
+
+    /**
+     * Detect whether a question stem is primarily Arabic RTL (vs Indonesian/Latin instruction).
+     */
+    public static function isArabicRtlStem(?string $html): bool
+    {
+        $plain = html_entity_decode(strip_tags((string) $html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $plain = trim((string) preg_replace('/\s+/u', ' ', $plain));
+        if ($plain === '') {
+            return false;
+        }
+        if (preg_match('/^(?:Arti\s*\/?\s*Makna|Respon\s*\/?\s*Jawaban|Terjemah(?:kan)?|Artinya|Maknanya|Jelaskan|Sebutkan|Tuliskan|Buatlah|Ubah(?:lah)?|Lengkapilah|Isilah|Perhatikan|Kalimat\s+yang|Kata\s+yang|Makna\s+kata)\b/iu', $plain)) {
+            return false;
+        }
+        $arabicCount = preg_match_all('/\p{Arabic}/u', $plain);
+        if (!$arabicCount) {
+            return false;
+        }
+        $latinCount = preg_match_all('/\p{Latin}/u', $plain);
+        $startsArabic = (bool) preg_match('/^[\s\p{P}\p{S}\d]*\p{Arabic}/u', $plain);
+        if (!$startsArabic) {
+            return false;
+        }
+        return !($latinCount >= 8 && $latinCount >= ($arabicCount * 0.45));
+    }
+
+    /**
+     * Detect whether PG/PGK options are primarily written in Arabic script.
+     */
+    public static function isArabicRtlOptions(mixed $options): bool
+    {
+        $opts = is_array($options) ? $options : (json_decode((string) $options, true) ?: []);
+        $combined = '';
+        foreach (['A', 'B', 'C', 'D', 'E'] as $k) {
+            if (!empty($opts[$k])) {
+                $combined .= ' ' . strip_tags((string) $opts[$k]);
+            }
+        }
+        $combined = trim($combined);
+        if ($combined === '') {
+            return false;
+        }
+        $arabicCount = preg_match_all('/\p{Arabic}/u', $combined);
+        if (!$arabicCount) {
+            return false;
+        }
+        $latinCount = preg_match_all('/\p{Latin}/u', $combined);
+        return $arabicCount > $latinCount;
     }
 
     private function splitHtmlIntoParagraphFragments(string $html): array
