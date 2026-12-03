@@ -2224,7 +2224,7 @@ class ExamDocxService
             return false;
         }
         $firstJoined = preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', implode(' | ', array_map(fn($c) => trim((string) ($c['text'] ?? '')), $rawRows[0])));
-        if (preg_match('/المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات/u', (string) $firstJoined)) {
+        if (preg_match('/المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات|المفردات|مفردات|الترجمة|ترجمة|kosakata|terjemahan/iu', (string) $firstJoined)) {
             return true;
         }
         foreach ($rawRows as $row) {
@@ -2254,13 +2254,13 @@ class ExamDocxService
         $headerHits = 0;
         foreach ($nonEmpty as $cellTxt) {
             $plainCell = trim((string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $cellTxt));
-            if (preg_match('/^(?:المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات|no\.?|nomor|arti|kata|soal|pertanyaan|jawaban|kunci\s*jawaban)\b/iu', $plainCell)
-                || preg_match('/(?:المعنى|الكليمة|الكلمة|الجواب|التحيات|kunci\s*jawaban|kata\s*\/\s*istilah)/iu', $plainCell)
+            if (preg_match('/^(?:المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات|المفردات|مفردات|الترجمة|ترجمة|no\.?|nomor|arti|kata|kosakata|terjemahan|soal|pertanyaan|jawaban|kunci\s*jawaban)\b/iu', $plainCell)
+                || preg_match('/(?:المعنى|الكليمة|الكلمة|الجواب|التحيات|المفردات|الترجمة|kunci\s*jawaban|kata\s*\/\s*istilah|kosakata|terjemahan)/iu', $plainCell)
             ) {
                 $headerHits++;
             }
         }
-        return $headerHits >= 2 || (count($nonEmpty) === 1 && preg_match('/^(?:المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات)$/u', trim((string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $nonEmpty[0]))));
+        return $headerHits >= 2 || (count($nonEmpty) === 1 && preg_match('/^(?:المعنى|الكليمة|الكلمة|الرقم|الجواب|التحيات|المفردات|الترجمة)$/u', trim((string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $nonEmpty[0]))));
     }
 
     private function parseTableRowsAsQuestions(array $rawRows, string $questionType, int $startNum): array
@@ -2269,6 +2269,7 @@ class ExamDocxService
         $seq = $startNum;
         $activePromptPrefix = '';
         $ansColIdx = null;
+        $headerColLabels = [];
 
         foreach ($rawRows as $row) {
             $cellsText = array_map(fn($c) => trim((string) ($c['text'] ?? '')), $row);
@@ -2281,6 +2282,7 @@ class ExamDocxService
                 $questionType = $rowSectionType;
                 $activePromptPrefix = '';
                 $ansColIdx = null;
+                $headerColLabels = [];
                 continue;
             }
             if ($this->isVocabularyTableHeaderRow($row)) {
@@ -2289,11 +2291,18 @@ class ExamDocxService
                     $activePromptPrefix = 'Arti / Makna: ';
                 } elseif (preg_match('/الجواب|جواب/u', $joinedPlain)) {
                     $activePromptPrefix = 'Respon / Jawaban: ';
+                } elseif (preg_match('/الترجمة|ترجمة|المفردات|مفردات|kosakata|terjemahan/iu', $joinedPlain)) {
+                    $activePromptPrefix = 'Arti / Terjemahan: ';
+                } elseif (preg_match('/المجرد|المزيد/u', $joinedPlain)) {
+                    $activePromptPrefix = 'Mujarrad / Mazid & Ciri: ';
                 }
                 $ansColIdx = null;
+                $headerColLabels = [];
                 foreach ($row as $cIdx => $hCell) {
-                    $hNorm = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', trim((string) ($hCell['text'] ?? '')));
-                    if (preg_match('/kunci\s*jawaban|jawaban|المعنى|الجواب/iu', $hNorm)) {
+                    $hRaw = trim((string) ($hCell['text'] ?? ''));
+                    $headerColLabels[$cIdx] = $hRaw;
+                    $hNorm = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $hRaw);
+                    if (preg_match('/kunci\s*jawaban|jawaban|المعنى|الجواب|الترجمة|terjemahan/iu', $hNorm)) {
                         $ansColIdx = $cIdx;
                     }
                 }
@@ -2306,6 +2315,7 @@ class ExamDocxService
             $rowImg = null;
             $rowNeedsImg = false;
             $rowAnswer = null;
+            $rowCheckedCategories = [];
             foreach ($row as $cIdx => $cell) {
                 $t = trim((string) ($cell['text'] ?? ''));
                 $h = trim((string) ($cell['html'] ?? ''));
@@ -2315,7 +2325,15 @@ class ExamDocxService
                 if (!empty($cell['needs_image'])) {
                     $rowNeedsImg = true;
                 }
-                if ($t === '' || preg_match('/^[…\.ـ_\-\s]{2,}$/u', $t)) {
+                if ($t === '' || preg_match('/^[…\.ـ_\-\s—–]+$/u', $t)) {
+                    continue;
+                }
+                // Checkmark-only column (e.g. "√" under "الفِعْلُ الْمُجَرَّدُ" / "الفِعْلُ الْمَزِيْدُ"): capture category into answer key, never leak "√" into student question text
+                if (preg_match('/^[✓✔√\s]+$/u', $t)) {
+                    $colLabel = trim((string) ($headerColLabels[$cIdx] ?? ''));
+                    if ($colLabel !== '') {
+                        $rowCheckedCategories[] = $colLabel;
+                    }
                     continue;
                 }
                 $normT = $this->normalizeLeadingArabicDigits($t);
@@ -2356,7 +2374,10 @@ class ExamDocxService
             if ($rowNeedsImg && empty($qItem['question_image'])) {
                 $qItem['needs_image'] = true;
             }
-            if ($rowAnswer !== null) {
+            if (!empty($rowCheckedCategories)) {
+                $catStr = implode(', ', $rowCheckedCategories);
+                $qItem['correct_answer'] = $rowAnswer !== null ? ($catStr . ' — ' . $rowAnswer) : $catStr;
+            } elseif ($rowAnswer !== null) {
                 $qItem['correct_answer'] = $rowAnswer;
             }
             if ($promptHtml !== '' && !str_starts_with($qItem['question_text'], '<p><p>')) {
