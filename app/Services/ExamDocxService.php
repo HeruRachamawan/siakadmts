@@ -93,13 +93,17 @@ class ExamDocxService
                 ->get()
                 ->groupBy(fn($q) => $q->question_type ?: 'pg');
 
+            $subjectLower = strtolower(trim((string) ($package->subject?->name ?? '')));
+            $subjCodeCheck = strtoupper(trim((string) preg_replace('/\d+/', '', (string) ($package->subject?->code ?? ''))));
+            $isArabicSubject = str_contains($subjectLower, 'bahasa arab') || str_contains($subjectLower, 'arab') || $subjCodeCheck === 'BA';
+
             foreach (self::SECTION_TITLES as $typeKey => $meta) {
                 $qs = $grouped->get($typeKey);
                 if (!$qs || $qs->isEmpty()) {
                     continue;
                 }
 
-                $bodyXml .= $this->buildSectionBlockXml($typeKey, $qs, $meta, $mediaFiles, $nextRelNum);
+                $bodyXml .= $this->buildSectionBlockXml($typeKey, $qs, $meta, $mediaFiles, $nextRelNum, $isArabicSubject);
             }
         }
 
@@ -1356,7 +1360,7 @@ class ExamDocxService
         return $xml;
     }
 
-    private function buildSectionBlockXml(string $typeKey, $questions, array $meta, array &$mediaFiles, int &$nextRelNum): string
+    private function buildSectionBlockXml(string $typeKey, $questions, array $meta, array &$mediaFiles, int &$nextRelNum, bool $isArabicSubject = false): string
     {
         $xml = $this->buildSectionHeaderXml($meta['roman'], $meta['label'], $meta['tag'], $meta['desc']);
 
@@ -1417,7 +1421,7 @@ class ExamDocxService
         }
 
         foreach ($questions as $q) {
-            $xml .= $this->buildQuestionBlockXml($q, $mediaFiles, $nextRelNum);
+            $xml .= $this->buildQuestionBlockXml($q, $mediaFiles, $nextRelNum, $isArabicSubject);
         }
 
         return $xml;
@@ -1561,7 +1565,7 @@ class ExamDocxService
         return $xml;
     }
 
-    private function tryBuildQuestionImageXml(string $questionImage, array &$mediaFiles, int &$nextRelNum, int $maxW = 360): string
+    private function tryBuildQuestionImageXml(string $questionImage, array &$mediaFiles, int &$nextRelNum, int $maxW = 360, bool $isRtl = false): string
     {
         $relPath = ltrim(preg_replace('/^(\/?storage\/)+/', '', $questionImage), '/');
         $fullImgPath = storage_path('app/public/' . $relPath);
@@ -1592,10 +1596,10 @@ class ExamDocxService
             'srcPath' => $fullImgPath,
             'ext' => $ext === 'jpeg' ? 'jpg' : $ext,
         ];
-        return $this->buildInlineImageParagraphXml($rId, $emuW, $emuH, $nextRelNum);
+        return $this->buildInlineImageParagraphXml($rId, $emuW, $emuH, $nextRelNum, $isRtl);
     }
 
-    private function buildQuestionBlockXml(ExamQuestion $q, array &$mediaFiles, int &$nextRelNum): string
+    private function buildQuestionBlockXml(ExamQuestion $q, array &$mediaFiles, int &$nextRelNum, bool $isArabicSubject = false): string
     {
         $xml = '';
         $num = $q->question_number;
@@ -1603,6 +1607,7 @@ class ExamDocxService
         $imgPos = in_array($q->image_position ?? 'below', ['below', 'right', 'left', 'above'], true)
             ? ($q->image_position ?? 'below')
             : 'below';
+        $bidiXml = $isArabicSubject ? '<w:bidi/>' : '';
 
         $paragraphs = $this->splitHtmlIntoParagraphFragments($rawHtml);
         $textParasXml = '';
@@ -1614,11 +1619,11 @@ class ExamDocxService
             $indent = in_array($imgPos, ['right', 'left'], true)
                 ? ($pIdx > 0 ? '<w:ind w:left="280"/>' : '<w:ind w:left="280" w:hanging="280"/>')
                 : ($pIdx > 0 ? '<w:ind w:left="360"/>' : '<w:ind w:left="360" w:hanging="360"/>');
-            $textParasXml .= '<w:p><w:pPr><w:spacing w:before="80" w:after="40"/>' . $indent . '</w:pPr>' . $prefixRun . $runsXml . '</w:p>';
+            $textParasXml .= '<w:p><w:pPr>' . $bidiXml . '<w:spacing w:before="80" w:after="40"/>' . $indent . '</w:pPr>' . $prefixRun . $runsXml . '</w:p>';
         }
 
         $imgXml = !empty($q->question_image)
-            ? $this->tryBuildQuestionImageXml($q->question_image, $mediaFiles, $nextRelNum, in_array($imgPos, ['right', 'left'], true) ? 180 : 450)
+            ? $this->tryBuildQuestionImageXml($q->question_image, $mediaFiles, $nextRelNum, in_array($imgPos, ['right', 'left'], true) ? 180 : 450, $isArabicSubject)
             : '';
 
         if ($imgXml !== '' && $imgPos === 'above') {
@@ -1637,14 +1642,16 @@ class ExamDocxService
 
         // Options for PG & PG Kompleks
         $opts = is_array($q->options) ? $q->options : (json_decode((string) $q->options, true) ?: []);
+        $hijaiyahOptMap = ['A' => 'أ', 'B' => 'ب', 'C' => 'ج', 'D' => 'د', 'E' => 'هـ'];
         if (in_array($q->question_type, ['pg', 'pg_complex'], true)) {
             foreach (['A', 'B', 'C', 'D', 'E'] as $letter) {
                 if (!isset($opts[$letter]) || ($letter === 'E' && trim((string) $opts[$letter]) === '')) {
                     continue;
                 }
+                $displayLetter = $isArabicSubject ? ($hijaiyahOptMap[$letter] ?? $letter) : $letter;
                 $optRuns = $this->htmlFragmentToWordRuns(e((string) $opts[$letter]));
-                $xml .= '<w:p><w:pPr><w:spacing w:before="10" w:after="20"/><w:ind w:left="540" w:hanging="240"/></w:pPr>'
-                    . '<w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">' . $this->xmlEsc("{$letter}. ") . '</w:t></w:r>'
+                $xml .= '<w:p><w:pPr>' . $bidiXml . '<w:spacing w:before="10" w:after="20"/><w:ind w:left="540" w:hanging="240"/></w:pPr>'
+                    . '<w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">' . $this->xmlEsc("{$displayLetter}. ") . '</w:t></w:r>'
                     . $optRuns
                     . '</w:p>';
             }
@@ -1681,9 +1688,10 @@ class ExamDocxService
             . '<w:t xml:space="preserve">' . $this->xmlEsc($text) . '</w:t></w:r></w:p>';
     }
 
-    private function buildInlineImageParagraphXml(string $rId, int $emuW, int $emuH, int $docPrId): string
+    private function buildInlineImageParagraphXml(string $rId, int $emuW, int $emuH, int $docPrId, bool $isRtl = false): string
     {
-        return '<w:p><w:pPr><w:spacing w:before="40" w:after="60"/><w:ind w:left="360"/></w:pPr>'
+        $bidiXml = $isRtl ? '<w:bidi/>' : '';
+        return '<w:p><w:pPr>' . $bidiXml . '<w:spacing w:before="40" w:after="60"/><w:ind w:left="360"/></w:pPr>'
             . '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
             . '<wp:extent cx="' . $emuW . '" cy="' . $emuH . '"/>'
             . '<wp:docPr id="' . $docPrId . '" name="Image' . $docPrId . '"/>'

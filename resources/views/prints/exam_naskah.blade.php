@@ -340,6 +340,70 @@
         body.density-normal img.q-img.q-img-side {
             max-height: 110px !important;
         }
+
+        /* KHUSUS BAHASA ARAB: MODE RTL (NOMOR, SOAL, KOLOM, DAN OPSI DARI KANAN KE KIRI) */
+        body.arabic-rtl .content-container {
+            direction: rtl;
+            text-align: right;
+        }
+        body.arabic-rtl .section-title,
+        body.arabic-rtl .section-desc {
+            direction: ltr;
+            text-align: left;
+        }
+        body.arabic-rtl .question-item {
+            direction: rtl;
+            text-align: right;
+        }
+        body.arabic-rtl .q-number {
+            float: right;
+            width: 24px;
+            text-align: right;
+        }
+        body.arabic-rtl .q-text,
+        body.arabic-rtl .q-side-box,
+        body.arabic-rtl .options-container,
+        body.arabic-rtl .short-answer-line,
+        body.arabic-rtl .answer-key-box {
+            margin-left: 0 !important;
+            margin-right: 26px !important;
+            text-align: right;
+        }
+        body.arabic-rtl .q-side-text-inner {
+            text-align: right;
+        }
+        body.arabic-rtl .q-img:not(.q-img-side) {
+            margin-left: 0 !important;
+            margin-right: 26px !important;
+        }
+        body.arabic-rtl.density-compact .q-img:not(.q-img-side) {
+            margin-left: 0 !important;
+            margin-right: 24px !important;
+        }
+        body.arabic-rtl .q-img.q-img-above {
+            margin-right: 0 !important;
+        }
+        body.arabic-rtl .options-list {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }
+        body.arabic-rtl .options-grid-table td {
+            padding: 1.5px 0 1.5px 8px !important;
+            text-align: right;
+        }
+        body.arabic-rtl .opt-box {
+            margin-right: 0;
+            margin-left: 4px;
+        }
+        body.arabic-rtl .opt-label,
+        body.arabic-rtl .opt-label-complex {
+            text-align: right;
+        }
+        body.arabic-rtl .q-text table:not(.q-side-layout-table),
+        body.arabic-rtl table.akm-table {
+            direction: rtl;
+            text-align: right;
+        }
         .options-container {
             margin-left: 22px;
             margin-top: 3px;
@@ -640,7 +704,12 @@
         }
     </style>
 </head>
-<body class="density-compact scale-100 paper-f4">
+@php
+    $rawSubjCheck = strtolower(trim($package->subject->name ?? ''));
+    $rawCodeCheck = strtoupper(trim(preg_replace('/\d+/', '', $package->subject->code ?? '')));
+    $isArabicSubject = str_contains($rawSubjCheck, 'bahasa arab') || str_contains($rawSubjCheck, 'arab') || $rawCodeCheck === 'BA';
+@endphp
+<body class="density-compact scale-100 paper-f4 {{ $isArabicSubject ? 'arabic-rtl' : '' }}">
     <!-- FLOATING INTERACTIVE CONTROLLER (SCREEN ONLY) -->
     <div class="no-print print-toolbar">
         <div class="toolbar-wrapper">
@@ -700,6 +769,25 @@
                     <button type="button" class="btn-tool {{ $layout === '2col' ? 'active' : '' }}" id="btn-layout-2" onclick="setLayout('2col')">2 Kolom</button>
                     <button type="button" class="btn-tool {{ $layout === '1col' ? 'active' : '' }}" id="btn-layout-1" onclick="setLayout('1col')">1 Kolom</button>
                 </div>
+
+                @if ($isArabicSubject)
+                    <!-- Khusus Bahasa Arab: Kontrol RTL, Angka, & Label Opsi -->
+                    <div class="toolbar-group">
+                        <span class="group-label">Arab:</span>
+                        <button type="button" class="btn-tool active active-green" id="btn-rtl-on" onclick="setArabicRtl(true)">Dari Kanan</button>
+                        <button type="button" class="btn-tool" id="btn-rtl-off" onclick="setArabicRtl(false)">Dari Kiri</button>
+                    </div>
+                    <div class="toolbar-group">
+                        <span class="group-label">Nomor:</span>
+                        <button type="button" class="btn-tool active" id="btn-num-latin" onclick="setArabicDigits(false)">1, 2, 3</button>
+                        <button type="button" class="btn-tool" id="btn-num-arab" onclick="setArabicDigits(true)">١، ٢، ٣</button>
+                    </div>
+                    <div class="toolbar-group">
+                        <span class="group-label">Opsi:</span>
+                        <button type="button" class="btn-tool active" id="btn-opt-hijaiyah" onclick="setArabicOptionLabels(true)">أ، ب، ج، د</button>
+                        <button type="button" class="btn-tool" id="btn-opt-latin" onclick="setArabicOptionLabels(false)">a, b, c, d</button>
+                    </div>
+                @endif
 
                 <!-- Word Download Button -->
                 <button type="button" class="btn-word" id="btn-unduh-word" onclick="downloadNaskahWord()" title="Unduh format Microsoft Word (.doc) anti-terpotong">
@@ -916,9 +1004,21 @@
                 return nl2br(e($text));
             }
         }
+        if (!function_exists('to_arabic_indic_digits')) {
+            function to_arabic_indic_digits($val) {
+                return strtr((string) $val, [
+                    '0' => '٠', '1' => '١', '2' => '٢', '3' => '٣', '4' => '٤',
+                    '5' => '٥', '6' => '٦', '7' => '٧', '8' => '٨', '9' => '٩',
+                ]);
+            }
+        }
         if (!function_exists('render_exam_question_stem')) {
             function render_exam_question_stem($q, $inlineNum = true) {
-                $numHtml = $inlineNum ? '<span class="q-number">' . e($q->question_number) . '.</span>' : '';
+                $latinNum = e($q->question_number) . '.';
+                $arabNum = to_arabic_indic_digits($q->question_number) . '.';
+                $numHtml = $inlineNum
+                    ? '<span class="q-number" data-latin="' . $latinNum . '" data-arab="' . $arabNum . '">' . $latinNum . '</span>'
+                    : '';
                 $textHtml = render_exam_question_html($q->question_text);
                 $imgUrl = !empty($q->question_image) ? \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) : null;
                 $imgPos = in_array($q->image_position ?? 'below', ['below', 'right', 'left', 'above'], true)
@@ -931,7 +1031,7 @@
                     $textCell = '<td class="q-side-text-cell' . $leftTdClass . '"><div class="q-side-text-inner" dir="auto">' . $textHtml . '</div></td>';
                     $imgCell = '<td class="q-side-img-cell' . $leftTdClass . '">' . $imgTag . '</td>';
                     $row = $imgPos === 'left' ? ($imgCell . $textCell) : ($textCell . $imgCell);
-                    $tbl = '<table class="q-side-layout-table" border="0" cellspacing="0" cellpadding="0"><tbody><tr>' . $row . '</tr></tbody></table>';
+                    $tbl = '<table class="q-side-layout-table" dir="ltr" border="0" cellspacing="0" cellpadding="0"><tbody><tr>' . $row . '</tr></tbody></table>';
                     return $inlineNum
                         ? $numHtml . '<div class="q-side-box">' . $tbl . '</div>'
                         : $tbl;
@@ -967,6 +1067,7 @@
                     @php
                         $rawOpts = is_array($q->options) ? $q->options : json_decode($q->options, true);
                         $alphaMap = ['A' => 'a', 'B' => 'b', 'C' => 'c', 'D' => 'd', 'E' => 'e'];
+                        $hijaiyahMap = ['A' => 'أ', 'B' => 'ب', 'C' => 'ج', 'D' => 'د', 'E' => 'هـ'];
                         $validOpts = [];
                         $maxOptLen = 0;
                         $hasComplexHtml = false;
@@ -983,10 +1084,13 @@
                                     if (preg_match('/<table|<ul|<ol|<div|<p|<br\s*\/?>/i', $val)) {
                                         $hasComplexHtml = true;
                                     }
+                                    $hKey = $hijaiyahMap[$uKey] ?? $lKey;
                                     $validOpts[] = [
                                         'upper' => $uKey,
                                         'lower' => $lKey,
-                                        'label' => $lKey . '.',
+                                        'latin_label' => $lKey . '.',
+                                        'arab_label' => $hKey . '.',
+                                        'label' => $isArabicSubject ? ($hKey . '.') : ($lKey . '.'),
                                         'val' => $val,
                                         'is_correct' => ($showKeys && strtoupper($q->correct_answer ?? '') === $uKey),
                                     ];
@@ -997,7 +1101,7 @@
                         $isShortOpts = (count($validOpts) >= 3 && count($validOpts) <= 5 && !$hasComplexHtml && $maxOptLen <= 32);
                     @endphp
                     @if (!empty($validOpts))
-                        <div class="options-container" style="margin-left: 22px;">
+                        <div class="options-container">
                             @if ($isShortOpts)
                                 <table class="options-grid-table" style="width: 100%; border-collapse: collapse; border: none; margin: 2px 0;">
                                     <tbody>
@@ -1010,19 +1114,19 @@
                                                 $rightOpt = $validOpts[$r + $half] ?? null;
                                             @endphp
                                             <tr>
-                                                <td style="width: 50%; vertical-align: top; border: none; padding: 1.5px 8px 1.5px 0;">
+                                                <td style="width: 50%; vertical-align: top; border: none;">
                                                     @if ($leftOpt)
-                                                        <span class="opt-label">{{ $leftOpt['label'] }}</span>
-                                                        <span class="opt-text">{!! $leftOpt['val'] !!}</span>
+                                                        <span class="opt-label" data-latin="{{ $leftOpt['latin_label'] }}" data-arab="{{ $leftOpt['arab_label'] }}">{{ $leftOpt['label'] }}</span>
+                                                        <span class="opt-text" dir="auto">{!! $leftOpt['val'] !!}</span>
                                                         @if ($leftOpt['is_correct'])
                                                             <span class="key-badge">✓ (Kunci)</span>
                                                         @endif
                                                     @endif
                                                 </td>
-                                                <td style="width: 50%; vertical-align: top; border: none; padding: 1.5px 0 1.5px 0;">
+                                                <td style="width: 50%; vertical-align: top; border: none;">
                                                     @if ($rightOpt)
-                                                        <span class="opt-label">{{ $rightOpt['label'] }}</span>
-                                                        <span class="opt-text">{!! $rightOpt['val'] !!}</span>
+                                                        <span class="opt-label" data-latin="{{ $rightOpt['latin_label'] }}" data-arab="{{ $rightOpt['arab_label'] }}">{{ $rightOpt['label'] }}</span>
+                                                        <span class="opt-text" dir="auto">{!! $rightOpt['val'] !!}</span>
                                                         @if ($rightOpt['is_correct'])
                                                             <span class="key-badge">✓ (Kunci)</span>
                                                         @endif
@@ -1036,8 +1140,8 @@
                                 <ul class="options-list">
                                     @foreach ($validOpts as $opt)
                                         <li>
-                                            <span class="opt-label">{{ $opt['label'] }}</span>
-                                            <span class="opt-text">{!! $opt['val'] !!}</span>
+                                            <span class="opt-label" data-latin="{{ $opt['latin_label'] }}" data-arab="{{ $opt['arab_label'] }}">{{ $opt['label'] }}</span>
+                                            <span class="opt-text" dir="auto">{!! $opt['val'] !!}</span>
                                             @if ($opt['is_correct'])
                                                 <span class="key-badge">✓ (Kunci)</span>
                                             @endif
@@ -1063,6 +1167,7 @@
                     @php
                         $rawOpts = is_array($q->options) ? $q->options : json_decode($q->options, true);
                         $alphaMap = ['A' => 'a', 'B' => 'b', 'C' => 'c', 'D' => 'd', 'E' => 'e'];
+                        $hijaiyahMap = ['A' => 'أ', 'B' => 'ب', 'C' => 'ج', 'D' => 'د', 'E' => 'هـ'];
                         $keys = array_map('trim', explode(',', strtoupper($q->correct_answer ?? '')));
                         $validOpts = [];
                         $maxOptLen = 0;
@@ -1080,10 +1185,13 @@
                                     if (preg_match('/<table|<ul|<ol|<div|<p|<br\s*\/?>/i', $val)) {
                                         $hasComplexHtml = true;
                                     }
+                                    $hKey = $hijaiyahMap[$uKey] ?? $lKey;
                                     $validOpts[] = [
                                         'upper' => $uKey,
                                         'lower' => $lKey,
-                                        'label' => $lKey . '.',
+                                        'latin_label' => $lKey . '.',
+                                        'arab_label' => $hKey . '.',
+                                        'label' => $isArabicSubject ? ($hKey . '.') : ($lKey . '.'),
                                         'val' => $val,
                                         'is_correct' => ($showKeys && in_array($uKey, $keys)),
                                     ];
@@ -1094,7 +1202,7 @@
                         $isShortOpts = (count($validOpts) >= 3 && count($validOpts) <= 5 && !$hasComplexHtml && $maxOptLen <= 32);
                     @endphp
                     @if (!empty($validOpts))
-                        <div class="options-container" style="margin-left: 22px;">
+                        <div class="options-container">
                             @if ($isShortOpts)
                                 <table class="options-grid-table" style="width: 100%; border-collapse: collapse; border: none; margin: 2px 0;">
                                     <tbody>
@@ -1107,26 +1215,26 @@
                                                 $rightOpt = $validOpts[$r + $half] ?? null;
                                             @endphp
                                             <tr>
-                                                <td style="width: 50%; vertical-align: top; border: none; padding: 1.5px 8px 1.5px 0;">
+                                                <td style="width: 50%; vertical-align: top; border: none;">
                                                     @if ($leftOpt)
                                                         <div style="display: flex; align-items: flex-start;">
                                                             <span class="opt-label-complex">
-                                                                <span class="opt-box">{{ $leftOpt['is_correct'] ? '✓' : '' }}</span>{{ $leftOpt['label'] }}
+                                                                <span class="opt-box">{{ $leftOpt['is_correct'] ? '✓' : '' }}</span><span class="opt-letter" data-latin="{{ $leftOpt['latin_label'] }}" data-arab="{{ $leftOpt['arab_label'] }}">{{ $leftOpt['label'] }}</span>
                                                             </span>
-                                                            <span class="opt-text">{!! $leftOpt['val'] !!}</span>
+                                                            <span class="opt-text" dir="auto">{!! $leftOpt['val'] !!}</span>
                                                             @if ($leftOpt['is_correct'])
                                                                 <span class="key-badge">✓</span>
                                                             @endif
                                                         </div>
                                                     @endif
                                                 </td>
-                                                <td style="width: 50%; vertical-align: top; border: none; padding: 1.5px 0 1.5px 0;">
+                                                <td style="width: 50%; vertical-align: top; border: none;">
                                                     @if ($rightOpt)
                                                         <div style="display: flex; align-items: flex-start;">
                                                             <span class="opt-label-complex">
-                                                                <span class="opt-box">{{ $rightOpt['is_correct'] ? '✓' : '' }}</span>{{ $rightOpt['label'] }}
+                                                                <span class="opt-box">{{ $rightOpt['is_correct'] ? '✓' : '' }}</span><span class="opt-letter" data-latin="{{ $rightOpt['latin_label'] }}" data-arab="{{ $rightOpt['arab_label'] }}">{{ $rightOpt['label'] }}</span>
                                                             </span>
-                                                            <span class="opt-text">{!! $rightOpt['val'] !!}</span>
+                                                            <span class="opt-text" dir="auto">{!! $rightOpt['val'] !!}</span>
                                                             @if ($rightOpt['is_correct'])
                                                                 <span class="key-badge">✓</span>
                                                             @endif
@@ -1142,9 +1250,9 @@
                                     @foreach ($validOpts as $opt)
                                         <li style="display: flex; align-items: flex-start; margin-bottom: 2px;">
                                             <span class="opt-label-complex">
-                                                <span class="opt-box">{{ $opt['is_correct'] ? '✓' : '' }}</span>{{ $opt['label'] }}
+                                                <span class="opt-box">{{ $opt['is_correct'] ? '✓' : '' }}</span><span class="opt-letter" data-latin="{{ $opt['latin_label'] }}" data-arab="{{ $opt['arab_label'] }}">{{ $opt['label'] }}</span>
                                             </span>
-                                            <span class="opt-text">{!! $opt['val'] !!}</span>
+                                            <span class="opt-text" dir="auto">{!! $opt['val'] !!}</span>
                                             @if ($opt['is_correct'])
                                                 <span class="key-badge">✓</span>
                                             @endif
@@ -1210,7 +1318,9 @@
                     <tbody>
                         @foreach ($singleTfList as $q)
                             <tr>
-                                <td align="center" style="font-weight: bold; vertical-align: top;">{{ $q->question_number }}.</td>
+                                <td align="center" style="font-weight: bold; vertical-align: top;">
+                                    <span class="q-num-inline" data-latin="{{ $q->question_number }}." data-arab="{{ to_arabic_indic_digits($q->question_number) }}.">{{ $q->question_number }}.</span>
+                                </td>
                                 <td style="vertical-align: top;">
                                     {!! render_exam_question_stem($q, false) !!}
                                 </td>
@@ -1375,7 +1485,7 @@
                             <tr>
                                 <td align="center" style="font-weight: bold; vertical-align: top;">
                                     @if ($leftQ)
-                                        {{ $leftQ->question_number }}.
+                                        <span class="q-num-inline" data-latin="{{ $leftQ->question_number }}." data-arab="{{ to_arabic_indic_digits($leftQ->question_number) }}.">{{ $leftQ->question_number }}.</span>
                                     @endif
                                 </td>
                                 <td style="vertical-align: top;">
@@ -1571,6 +1681,44 @@
             }
         }
 
+        function setArabicRtl(enable) {
+            const btnOn = document.getElementById('btn-rtl-on');
+            const btnOff = document.getElementById('btn-rtl-off');
+            if (enable) {
+                document.body.classList.add('arabic-rtl');
+                if (btnOn) btnOn.classList.add('active', 'active-green');
+                if (btnOff) btnOff.classList.remove('active');
+            } else {
+                document.body.classList.remove('arabic-rtl');
+                if (btnOff) btnOff.classList.add('active');
+                if (btnOn) btnOn.classList.remove('active', 'active-green');
+            }
+        }
+
+        function setArabicDigits(useArab) {
+            const btnArab = document.getElementById('btn-num-arab');
+            const btnLatin = document.getElementById('btn-num-latin');
+            document.querySelectorAll('.q-number[data-latin][data-arab], .q-num-inline[data-latin][data-arab]').forEach(el => {
+                el.textContent = useArab ? el.getAttribute('data-arab') : el.getAttribute('data-latin');
+            });
+            if (btnArab && btnLatin) {
+                btnArab.classList.toggle('active', !!useArab);
+                btnLatin.classList.toggle('active', !useArab);
+            }
+        }
+
+        function setArabicOptionLabels(useHijaiyah) {
+            const btnHij = document.getElementById('btn-opt-hijaiyah');
+            const btnLat = document.getElementById('btn-opt-latin');
+            document.querySelectorAll('.opt-label[data-latin][data-arab], .opt-letter[data-latin][data-arab]').forEach(el => {
+                el.textContent = useHijaiyah ? el.getAttribute('data-arab') : el.getAttribute('data-latin');
+            });
+            if (btnHij && btnLat) {
+                btnHij.classList.toggle('active', !!useHijaiyah);
+                btnLat.classList.toggle('active', !useHijaiyah);
+            }
+        }
+
         function updateExamEvent() {
             const eventVal = document.getElementById('select-event').value;
             const semVal = document.getElementById('select-semester').value;
@@ -1742,6 +1890,8 @@
                     });
                 });
 
+                const isArabicRtl = document.body.classList.contains('arabic-rtl');
+
                 cloneContainer.querySelectorAll('table.options-grid-table').forEach(tbl => {
                     tbl.setAttribute('border', '0');
                     tbl.setAttribute('cellspacing', '0');
@@ -1749,13 +1899,15 @@
                     tbl.style.borderCollapse = 'collapse';
                     tbl.style.border = 'none';
                     tbl.style.width = '100%';
+                    if (isArabicRtl) tbl.style.direction = 'rtl';
                     tbl.style.pageBreakInside = 'avoid';
                     tbl.style.breakInside = 'avoid';
                     tbl.style.fontFamily = "'Times New Roman', Times, serif";
                     tbl.querySelectorAll('td').forEach(c => {
                         c.style.border = 'none';
-                        c.style.padding = '1.5pt 6pt 1.5pt 0';
+                        c.style.padding = isArabicRtl ? '1.5pt 0 1.5pt 6pt' : '1.5pt 6pt 1.5pt 0';
                         c.style.verticalAlign = 'top';
+                        if (isArabicRtl) c.style.textAlign = 'right';
                         c.style.fontFamily = "'Times New Roman', Times, serif";
                     });
                 });
@@ -1765,13 +1917,15 @@
                     qi.style.pageBreakInside = 'avoid';
                     qi.style.breakInside = 'avoid';
                     qi.style.marginBottom = '6pt';
-                    qi.style.textAlign = 'justify';
+                    qi.style.direction = isArabicRtl ? 'rtl' : 'ltr';
+                    qi.style.textAlign = isArabicRtl ? 'right' : 'justify';
                     qi.style.fontFamily = "'Times New Roman', Times, serif";
                 });
 
                 // Perapian baris jawaban isian singkat & kotak kunci pada ekspor Word
                 cloneContainer.querySelectorAll('.short-answer-line').forEach(el => {
-                    el.style.marginLeft = '16pt';
+                    el.style.marginLeft = isArabicRtl ? '0pt' : '16pt';
+                    el.style.marginRight = isArabicRtl ? '18pt' : '0pt';
                     el.style.marginTop = '3pt';
                     el.style.fontSize = '9.5pt';
                     const dots = el.querySelector('.short-answer-dots');
@@ -1783,7 +1937,8 @@
                     }
                 });
                 cloneContainer.querySelectorAll('.answer-key-box').forEach(el => {
-                    el.style.marginLeft = '16pt';
+                    el.style.marginLeft = isArabicRtl ? '0pt' : '16pt';
+                    el.style.marginRight = isArabicRtl ? '18pt' : '0pt';
                 });
 
                 let wordHtml = `
@@ -1828,11 +1983,13 @@ xmlns="http://www.w3.org/TR/REC-html40">
       column-gap: 18pt;
       mso-column-count: 2;
       mso-column-gap: 18pt;
-      text-align: justify;
+      text-align: ${isArabicRtl ? 'right' : 'justify'};
+      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
     }
     .content-container {
       width: 100%;
-      text-align: justify;
+      text-align: ${isArabicRtl ? 'right' : 'justify'};
+      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
       font-family: 'Times New Roman', Times, serif;
     }
     .question-item {
@@ -1840,20 +1997,24 @@ xmlns="http://www.w3.org/TR/REC-html40">
       break-inside: avoid;
       mso-pagination: lines-together;
       margin-bottom: 6pt;
-      text-align: justify;
+      text-align: ${isArabicRtl ? 'right' : 'justify'};
+      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
       font-family: 'Times New Roman', Times, serif;
       font-size: ${fontSizeCss};
     }
     .q-number {
       font-weight: bold;
-      float: left;
+      float: ${isArabicRtl ? 'right' : 'left'};
       width: 18pt;
+      text-align: ${isArabicRtl ? 'right' : 'left'};
       font-family: 'Times New Roman', Times, serif;
     }
-    .q-text {
-      margin-left: 20pt;
+    .q-text, .q-side-box {
+      margin-left: ${isArabicRtl ? '0pt' : '20pt'};
+      margin-right: ${isArabicRtl ? '20pt' : '0pt'};
       display: block;
       text-indent: 0pt;
+      text-align: ${isArabicRtl ? 'right' : 'left'};
       font-family: 'Times New Roman', Times, serif;
     }
     .q-text p, .q-text div, .q-text span {
@@ -1861,18 +2022,23 @@ xmlns="http://www.w3.org/TR/REC-html40">
       font-family: 'Times New Roman', Times, serif !important;
     }
     .options-container {
-      margin-left: 20pt;
+      margin-left: ${isArabicRtl ? '0pt' : '20pt'};
+      margin-right: ${isArabicRtl ? '20pt' : '0pt'};
+      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
+      text-align: ${isArabicRtl ? 'right' : 'left'};
     }
     .options-grid-table {
       width: 100%;
       border-collapse: collapse;
       border: none;
       margin: 2pt 0;
+      direction: ${isArabicRtl ? 'rtl' : 'ltr'};
     }
     .options-grid-table td {
       border: none;
       vertical-align: top;
-      padding: 1.5pt 6pt 1.5pt 0;
+      padding: ${isArabicRtl ? '1.5pt 0 1.5pt 6pt' : '1.5pt 6pt 1.5pt 0'};
+      text-align: ${isArabicRtl ? 'right' : 'left'};
       font-family: 'Times New Roman', Times, serif;
       font-size: ${fontSizeCss};
     }
@@ -1923,6 +2089,8 @@ xmlns="http://www.w3.org/TR/REC-html40">
       margin: 8pt 0 2pt 0;
       border-bottom: 1pt solid #000;
       padding-bottom: 1pt;
+      direction: ltr;
+      text-align: left;
       font-family: 'Times New Roman', Times, serif;
     }
     .section-desc {
@@ -1930,6 +2098,8 @@ xmlns="http://www.w3.org/TR/REC-html40">
       font-weight: bold;
       font-style: italic;
       margin: 2pt 0 4pt 0;
+      direction: ltr;
+      text-align: left;
       font-family: 'Times New Roman', Times, serif;
     }
     table.akm-table {
@@ -2026,7 +2196,7 @@ xmlns="http://www.w3.org/TR/REC-html40">
     </div>
 
     <!-- BUTIR SOAL -->
-    <div class="content-container ${is2Col ? 'col-2' : ''}">
+    <div class="content-container ${is2Col ? 'col-2' : ''}" ${isArabicRtl ? 'dir="rtl"' : ''}>
       ${cloneContainer.innerHTML}
     </div>
   </div>
