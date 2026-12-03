@@ -268,13 +268,26 @@ class ExamDocxService
             } else {
                 $singleImg = null;
                 $singleNeedsImg = false;
-                foreach ($rows[0] as $c) {
+                $singleImgPos = null;
+                $firstTextCol = null;
+                $firstImgCol = null;
+                foreach ($rows[0] as $cIdx => $c) {
+                    if ($firstTextCol === null && trim((string) ($c['text'] ?? '')) !== '') {
+                        $firstTextCol = $cIdx;
+                    }
                     if ($singleImg === null && !empty($c['image'])) {
                         $singleImg = $c['image'];
+                        $singleImgPos = $c['image_position'] ?? null;
+                        $firstImgCol = $cIdx;
+                    } elseif ($firstImgCol === null && !empty($c['needs_image'])) {
+                        $firstImgCol = $cIdx;
                     }
                     if (!empty($c['needs_image'])) {
                         $singleNeedsImg = true;
                     }
+                }
+                if (($singleImg || $singleNeedsImg) && $singleImgPos === null && $firstTextCol !== null && $firstImgCol !== null) {
+                    $singleImgPos = $firstImgCol >= $firstTextCol ? 'right' : 'left';
                 }
                 $singleText = trim(implode($fallbackJoin, array_map(fn($c) => $c['text'], $rows[0])));
                 $blocks[] = [
@@ -282,6 +295,7 @@ class ExamDocxService
                     'text' => $singleText,
                     'html' => $singleText !== '' ? e($singleText) : '',
                     'image' => $singleImg,
+                    'image_position' => $singleImgPos,
                     'needs_image' => $singleNeedsImg,
                 ];
             }
@@ -308,6 +322,7 @@ class ExamDocxService
                         'text' => $cText,
                         'html' => $cText !== '' ? '<p>' . e($cText) . '</p>' : '',
                         'image' => $tok['image'],
+                        'image_position' => $tok['image_position'],
                         'needs_image' => $tok['needs_image'],
                     ];
                 }
@@ -347,6 +362,7 @@ class ExamDocxService
                             'text' => $cText,
                             'html' => $cText !== '' ? '<p>' . e($cText) . '</p>' : '',
                             'image' => $tok['image'],
+                            'image_position' => $tok['image_position'],
                             'needs_image' => $tok['needs_image'],
                         ];
                     }
@@ -365,6 +381,7 @@ class ExamDocxService
                 'text' => $paraText,
                 'html' => $paraText !== '' ? e($paraText) : '',
                 'image' => $tok['image'],
+                'image_position' => $tok['image_position'],
                 'needs_image' => $tok['needs_image'],
             ];
         }
@@ -561,6 +578,7 @@ class ExamDocxService
             $line = $this->normalizeLeadingArabicDigits($rawLine);
             $html = trim((string) ($block['html'] ?? ''));
             $image = $block['image'] ?? null;
+            $blockImgPos = $block['image_position'] ?? null;
             $needsImage = !empty($block['needs_image']);
 
             if ($line === '' && !$image && !$needsImage) {
@@ -578,7 +596,7 @@ class ExamDocxService
                 if (!$current) {
                     $inQuestionsArea = true;
                     $nextNum = count($questions) + 1;
-                    $current = $this->initEmptyQuestion($nextNum, $currentType, '', '', $image);
+                    $current = $this->initEmptyQuestion($nextNum, $currentType, '', '', $image, $blockImgPos ?: 'above');
                     $current['question_text'] = '';
                     $current['is_unnumbered_preamble'] = true;
                     if ($needsImage && !$image) {
@@ -588,9 +606,11 @@ class ExamDocxService
                 } else {
                     if ($image && empty($current['question_image'])) {
                         $current['question_image'] = $image;
+                        $current['image_position'] = $blockImgPos ?: (!empty($current['is_unnumbered_preamble']) && trim(strip_tags((string) ($current['question_text'] ?? ''))) === '' ? 'above' : 'below');
                         $current['needs_image'] = false;
                     } elseif ($needsImage && empty($current['question_image'])) {
                         $current['needs_image'] = true;
+                        $current['image_position'] = $blockImgPos ?: (!empty($current['is_unnumbered_preamble']) && trim(strip_tags((string) ($current['question_text'] ?? ''))) === '' ? 'above' : 'below');
                     }
                 }
                 continue;
@@ -769,10 +789,12 @@ class ExamDocxService
 
                 $preambleHtml = '';
                 $preambleImg = null;
+                $preambleImgPos = null;
                 $preambleNeedsImg = false;
                 if ($current && !empty($current['is_unnumbered_preamble']) && empty(array_filter($current['options'] ?? [], fn($v) => trim((string) $v) !== ''))) {
                     $preambleHtml = trim((string) ($current['question_text'] ?? ''));
                     $preambleImg = $current['question_image'] ?? null;
+                    $preambleImgPos = $current['image_position'] ?? null;
                     $preambleNeedsImg = !empty($current['needs_image']);
                     $current = null;
                 } else {
@@ -783,7 +805,17 @@ class ExamDocxService
                 // Strip prefix from HTML too
                 $qRestHtml = $this->stripNumberPrefixFromHtml($html, $qRestPlain);
 
-                $current = $this->initEmptyQuestion($qNum, $currentType, $qRestPlain, $qRestHtml, $image ?: $preambleImg);
+                $resolvedImgPos = 'below';
+                if ($image) {
+                    $resolvedImgPos = $blockImgPos ?: 'right';
+                } elseif ($preambleImg) {
+                    $resolvedImgPos = $preambleImgPos ?: 'above';
+                } elseif ($needsImage) {
+                    $resolvedImgPos = $blockImgPos ?: 'right';
+                } elseif ($preambleNeedsImg) {
+                    $resolvedImgPos = $preambleImgPos ?: 'above';
+                }
+                $current = $this->initEmptyQuestion($qNum, $currentType, $qRestPlain, $qRestHtml, $image ?: $preambleImg, $resolvedImgPos);
                 if (($needsImage || $preambleNeedsImg) && empty($current['question_image'])) {
                     $current['needs_image'] = true;
                 }
@@ -883,7 +915,7 @@ class ExamDocxService
                 }
                 $inQuestionsArea = true;
                 $nextNum = count($questions) + 1;
-                $current = $this->initEmptyQuestion($nextNum, $currentType, $line, $html ?: e($line), $image);
+                $current = $this->initEmptyQuestion($nextNum, $currentType, $line, $html ?: e($line), $image, $blockImgPos ?: 'right');
                 if ($needsImage && empty($current['question_image'])) {
                     $current['needs_image'] = true;
                 }
@@ -924,9 +956,11 @@ class ExamDocxService
                 }
                 if ($image && empty($current['question_image'])) {
                     $current['question_image'] = $image;
+                    $current['image_position'] = $blockImgPos ?: 'right';
                     $current['needs_image'] = false;
                 } elseif ($needsImage && empty($current['question_image'])) {
                     $current['needs_image'] = true;
+                    $current['image_position'] = $blockImgPos ?: 'right';
                 }
             }
         }
@@ -1527,7 +1561,7 @@ class ExamDocxService
         return $xml;
     }
 
-    private function tryBuildQuestionImageXml(string $questionImage, array &$mediaFiles, int &$nextRelNum): string
+    private function tryBuildQuestionImageXml(string $questionImage, array &$mediaFiles, int &$nextRelNum, int $maxW = 360): string
     {
         $relPath = ltrim(preg_replace('/^(\/?storage\/)+/', '', $questionImage), '/');
         $fullImgPath = storage_path('app/public/' . $relPath);
@@ -1547,7 +1581,6 @@ class ExamDocxService
         $imgInfo = @getimagesize($fullImgPath);
         $pxW = $imgInfo[0] ?? 400;
         $pxH = $imgInfo[1] ?? 240;
-        $maxW = 360;
         $scale = $pxW > $maxW ? ($maxW / $pxW) : 1;
         $emuW = intval(round($pxW * $scale * 9525));
         $emuH = intval(round($pxH * $scale * 9525));
@@ -1567,49 +1600,39 @@ class ExamDocxService
         $xml = '';
         $num = $q->question_number;
         $rawHtml = $q->question_text ?: 'Teks soal belum diisi.';
+        $imgPos = in_array($q->image_position ?? 'below', ['below', 'right', 'left', 'above'], true)
+            ? ($q->image_position ?? 'below')
+            : 'below';
 
-        // Main question paragraph(s): prepend "N. " to first paragraph
         $paragraphs = $this->splitHtmlIntoParagraphFragments($rawHtml);
+        $textParasXml = '';
         foreach ($paragraphs as $pIdx => $pFrag) {
             $prefixRun = $pIdx === 0
                 ? '<w:r><w:rPr><w:b/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">' . $this->xmlEsc("{$num}. ") . '</w:t></w:r>'
                 : '';
             $runsXml = $this->htmlFragmentToWordRuns($pFrag);
-            $indent = $pIdx > 0 ? '<w:ind w:left="360"/>' : '<w:ind w:left="360" w:hanging="360"/>';
-            $xml .= '<w:p><w:pPr><w:spacing w:before="80" w:after="40"/>' . $indent . '</w:pPr>' . $prefixRun . $runsXml . '</w:p>';
+            $indent = in_array($imgPos, ['right', 'left'], true)
+                ? ($pIdx > 0 ? '<w:ind w:left="280"/>' : '<w:ind w:left="280" w:hanging="280"/>')
+                : ($pIdx > 0 ? '<w:ind w:left="360"/>' : '<w:ind w:left="360" w:hanging="360"/>');
+            $textParasXml .= '<w:p><w:pPr><w:spacing w:before="80" w:after="40"/>' . $indent . '</w:pPr>' . $prefixRun . $runsXml . '</w:p>';
         }
 
-        // Embedded image if question_image exists on public disk
-        if (!empty($q->question_image)) {
-            $relPath = ltrim(preg_replace('/^(\/?storage\/)+/', '', $q->question_image), '/');
-            $fullImgPath = storage_path('app/public/' . $relPath);
-            if (!is_file($fullImgPath)) {
-                $altPath = storage_path('app/public/exam-questions/' . basename($relPath));
-                if (is_file($altPath)) {
-                    $fullImgPath = $altPath;
-                }
-            }
-            if (is_file($fullImgPath)) {
-                $ext = strtolower(pathinfo($fullImgPath, PATHINFO_EXTENSION)) ?: 'png';
-                if (in_array($ext, self::ALLOWED_IMAGE_EXTS, true)) {
-                    $imgInfo = @getimagesize($fullImgPath);
-                    $pxW = $imgInfo[0] ?? 400;
-                    $pxH = $imgInfo[1] ?? 240;
-                    $maxW = 450;
-                    $scale = $pxW > $maxW ? ($maxW / $pxW) : 1;
-                    $emuW = intval(round($pxW * $scale * 9525));
-                    $emuH = intval(round($pxH * $scale * 9525));
-                    $rId = 'rId' . ($nextRelNum++);
-                    $zipName = 'word/media/img_' . count($mediaFiles) . '.' . ($ext === 'jpeg' ? 'jpg' : $ext);
-                    $mediaFiles[] = [
-                        'relId' => $rId,
-                        'zipPath' => $zipName,
-                        'srcPath' => $fullImgPath,
-                        'ext' => $ext === 'jpeg' ? 'jpg' : $ext,
-                    ];
-                    $xml .= $this->buildInlineImageParagraphXml($rId, $emuW, $emuH, $nextRelNum);
-                }
-            }
+        $imgXml = !empty($q->question_image)
+            ? $this->tryBuildQuestionImageXml($q->question_image, $mediaFiles, $nextRelNum, in_array($imgPos, ['right', 'left'], true) ? 180 : 450)
+            : '';
+
+        if ($imgXml !== '' && $imgPos === 'above') {
+            $xml .= $imgXml . $textParasXml;
+        } elseif ($imgXml !== '' && in_array($imgPos, ['right', 'left'], true)) {
+            $textCell = '<w:tc><w:tcPr><w:tcW w:w="6200" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>' . $textParasXml . '</w:tc>';
+            $imgCell = '<w:tc><w:tcPr><w:tcW w:w="2800" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>' . $imgXml . '</w:tc>';
+            $xml .= '<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>'
+                . '<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>'
+                . '</w:tblBorders></w:tblPr><w:tr>'
+                . ($imgPos === 'left' ? ($imgCell . $textCell) : ($textCell . $imgCell))
+                . '</w:tr></w:tbl>';
+        } else {
+            $xml .= $textParasXml . $imgXml;
         }
 
         // Options for PG & PG Kompleks
@@ -1977,6 +2000,7 @@ class ExamDocxService
             'text' => trim($plainText),
             'html' => trim($htmlText),
             'image' => $parsed['image'],
+            'image_position' => $parsed['image_position'] ?? null,
         ];
     }
 
@@ -2571,16 +2595,28 @@ class ExamDocxService
         $plain = '';
         $html = '';
         $imagePath = null;
+        $imgSeenWithPrecedingText = false;
+        $imgAnchorAlign = null;
 
         $runs = $xp->query('.//w:r[not(ancestor::*[local-name()="Fallback"])]', $pNode);
         foreach ($runs as $rNode) {
-            // Check inline images in this run
+            // Check inline or anchored images in this run
             if ($imagePath === null) {
                 $blip = $xp->query('.//a:blip', $rNode)->item(0);
                 if ($blip) {
                     $rId = $blip->getAttribute('r:embed') ?: $blip->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
                     if ($rId && isset($relsMap[$rId])) {
                         $imagePath = $this->extractAndStoreZipImage($zip, $relsMap[$rId], $imagesCache);
+                        if ($imagePath !== null) {
+                            $imgSeenWithPrecedingText = trim($plain) !== '';
+                            $anchorAlignNode = $xp->query('.//*[local-name()="anchor"]//*[local-name()="positionH"]/*[local-name()="align"]', $rNode)->item(0);
+                            if ($anchorAlignNode) {
+                                $aVal = strtolower(trim((string) $anchorAlignNode->nodeValue));
+                                if (in_array($aVal, ['left', 'right'], true)) {
+                                    $imgAnchorAlign = $aVal;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2618,10 +2654,20 @@ class ExamDocxService
             $html .= $chunkHtml;
         }
 
+        $imagePosition = null;
+        if ($imagePath !== null) {
+            if ($imgAnchorAlign !== null) {
+                $imagePosition = $imgAnchorAlign;
+            } elseif (trim($plain) !== '') {
+                $imagePosition = $imgSeenWithPrecedingText ? 'right' : 'left';
+            }
+        }
+
         return [
             'text' => $plain,
             'html' => $html,
             'image' => $imagePath,
+            'image_position' => $imagePosition,
         ];
     }
 
@@ -2721,6 +2767,7 @@ class ExamDocxService
                 'text' => $tClean,
                 'html' => $hClean,
                 'image' => $subImg,
+                'image_position' => $subImg ? ($block['image_position'] ?? null) : null,
             ];
         }
         return $subBlocks;
@@ -3204,13 +3251,14 @@ class ExamDocxService
         }
     }
 
-    private function initEmptyQuestion(int $qNum, string $type, string $plain, string $html, ?string $image): array
+    private function initEmptyQuestion(int $qNum, string $type, string $plain, string $html, ?string $image, string $imagePosition = 'below'): array
     {
         $qItem = [
             'question_number' => $qNum,
             'question_type' => $type,
             'question_text' => $html !== '' ? '<p>' . $html . '</p>' : '',
             'question_image' => $image,
+            'image_position' => in_array($imagePosition, ['below', 'right', 'left', 'above'], true) ? $imagePosition : 'below',
             'needs_image' => false,
             'options' => in_array($type, ['pg', 'pg_complex'], true)
                 ? ['A' => '', 'B' => '', 'C' => '', 'D' => '']
@@ -3234,6 +3282,24 @@ class ExamDocxService
     {
         $image = null;
         $needsImage = false;
+        $imagePosition = null;
+
+        if (preg_match('/\[(?:IMG:exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp)|IMG_PENDING)\]/iu', $text, $posMatch, PREG_OFFSET_CAPTURE)) {
+            $tokenOffset = $posMatch[0][1];
+            $tokenLen = strlen($posMatch[0][0]);
+            $beforeRaw = substr($text, 0, $tokenOffset);
+            $afterRaw = substr($text, $tokenOffset + $tokenLen);
+
+            $beforeClean = trim((string) preg_replace('/^(?:soal\s*no\.?\s*|no\.?\s*)?\d{1,3}\s*[\.\)]\s*/iu', '', $beforeRaw));
+            $beforeClean = trim((string) preg_replace('/\[(?:IMG:[^\]]*|IMG_PENDING)\]/iu', '', $beforeClean));
+            $afterClean = trim((string) preg_replace('/\[(?:IMG:[^\]]*|IMG_PENDING|Kunci[^\]]*)\]/iu', '', $afterRaw));
+
+            if ($beforeClean !== '') {
+                $imagePosition = 'right';
+            } elseif ($afterClean !== '') {
+                $imagePosition = 'left';
+            }
+        }
 
         $cleaned = preg_replace_callback(
             '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
@@ -3257,6 +3323,7 @@ class ExamDocxService
         return [
             'text' => $cleaned,
             'image' => $image,
+            'image_position' => $imagePosition,
             'needs_image' => $needsImage,
         ];
     }

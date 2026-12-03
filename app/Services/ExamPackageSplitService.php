@@ -75,6 +75,7 @@ class ExamPackageSplitService
                     'question_type' => $mq->question_type,
                     'question_text' => $mq->question_text,
                     'question_image' => $mq->question_image,
+                    'image_position' => $mq->image_position ?? 'below',
                     'options' => $mq->options,
                     'correct_answer' => $mq->correct_answer,
                     'score_weight' => $mq->score_weight,

@@ -290,6 +290,56 @@
             break-inside: avoid;
             page-break-inside: avoid;
         }
+        .q-img.q-img-above {
+            margin: 0 0 4px 0 !important;
+        }
+        .q-side-box {
+            margin-left: 22px;
+            display: block;
+        }
+        .q-side-layout-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: none !important;
+            margin: 0;
+        }
+        .q-side-layout-table td {
+            border: none !important;
+            padding: 0;
+            vertical-align: middle;
+        }
+        .q-side-text-cell {
+            text-align: left;
+            padding-right: 8px !important;
+        }
+        .q-side-text-cell.is-img-left {
+            padding-right: 0 !important;
+            padding-left: 8px !important;
+        }
+        .q-side-text-inner p {
+            margin: 0 0 3px 0;
+        }
+        .q-side-img-cell {
+            width: 36%;
+            text-align: right;
+            vertical-align: middle !important;
+        }
+        .q-side-img-cell.is-img-left {
+            text-align: left;
+        }
+        img.q-img.q-img-side {
+            display: inline-block !important;
+            max-width: 100% !important;
+            max-height: 88px !important;
+            width: auto;
+            height: auto;
+            margin: 0 !important;
+            border: none !important;
+            padding: 0 !important;
+        }
+        body.density-normal img.q-img.q-img-side {
+            max-height: 110px !important;
+        }
         .options-container {
             margin-left: 22px;
             margin-top: 3px;
@@ -866,6 +916,42 @@
                 return nl2br(e($text));
             }
         }
+        if (!function_exists('render_exam_question_stem')) {
+            function render_exam_question_stem($q, $inlineNum = true) {
+                $numHtml = $inlineNum ? '<span class="q-number">' . e($q->question_number) . '.</span>' : '';
+                $textHtml = render_exam_question_html($q->question_text);
+                $imgUrl = !empty($q->question_image) ? \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) : null;
+                $imgPos = in_array($q->image_position ?? 'below', ['below', 'right', 'left', 'above'], true)
+                    ? ($q->image_position ?? 'below')
+                    : 'below';
+
+                if ($imgUrl && in_array($imgPos, ['right', 'left'], true)) {
+                    $imgTag = '<img src="' . e($imgUrl) . '" class="q-img q-img-side" alt="Stimulus No ' . e($q->question_number) . '">';
+                    $leftTdClass = $imgPos === 'left' ? ' is-img-left' : '';
+                    $textCell = '<td class="q-side-text-cell' . $leftTdClass . '"><div class="q-side-text-inner" dir="auto">' . $textHtml . '</div></td>';
+                    $imgCell = '<td class="q-side-img-cell' . $leftTdClass . '">' . $imgTag . '</td>';
+                    $row = $imgPos === 'left' ? ($imgCell . $textCell) : ($textCell . $imgCell);
+                    $tbl = '<table class="q-side-layout-table" border="0" cellspacing="0" cellpadding="0"><tbody><tr>' . $row . '</tr></tbody></table>';
+                    return $inlineNum
+                        ? $numHtml . '<div class="q-side-box">' . $tbl . '</div>'
+                        : $tbl;
+                }
+
+                $imgTag = $imgUrl
+                    ? '<img src="' . e($imgUrl) . '" class="q-img' . ($imgPos === 'above' ? ' q-img-above' : '') . '" alt="Stimulus No ' . e($q->question_number) . '">'
+                    : '';
+
+                if ($imgUrl && $imgPos === 'above') {
+                    return $inlineNum
+                        ? $numHtml . '<div class="q-text" dir="auto">' . $imgTag . $textHtml . '</div>'
+                        : '<div style="margin-bottom:3px;">' . $imgTag . '</div>' . $textHtml;
+                }
+
+                return $inlineNum
+                    ? $numHtml . '<div class="q-text" dir="auto">' . $textHtml . '</div>' . $imgTag
+                    : $textHtml . ($imgTag ? '<div style="margin-top:3px;">' . $imgTag . '</div>' : '');
+            }
+        }
     @endphp
 
     <div class="content-container {{ $layout === '2col' ? 'col-2' : '' }}">
@@ -876,12 +962,7 @@
 
             @foreach ($pgQuestions as $q)
                 <div class="question-item">
-                    <span class="q-number">{{ $q->question_number }}.</span>
-                    <div class="q-text">{!! render_exam_question_html($q->question_text) !!}</div>
-
-                    @if ($q->question_image)
-                        <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
-                    @endif
+                    {!! render_exam_question_stem($q, true) !!}
 
                     @php
                         $rawOpts = is_array($q->options) ? $q->options : json_decode($q->options, true);
@@ -977,12 +1058,7 @@
 
             @foreach ($pgComplexQuestions as $q)
                 <div class="question-item">
-                    <span class="q-number">{{ $q->question_number }}.</span>
-                    <div class="q-text">{!! render_exam_question_html($q->question_text) !!}</div>
-
-                    @if ($q->question_image)
-                        <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
-                    @endif
+                    {!! render_exam_question_stem($q, true) !!}
 
                     @php
                         $rawOpts = is_array($q->options) ? $q->options : json_decode($q->options, true);
@@ -1136,12 +1212,7 @@
                             <tr>
                                 <td align="center" style="font-weight: bold; vertical-align: top;">{{ $q->question_number }}.</td>
                                 <td style="vertical-align: top;">
-                                    {!! render_exam_question_html($q->question_text) !!}
-                                    @if ($q->question_image)
-                                        <div style="margin-top: 3px;">
-                                            <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" style="max-height: 80px;" alt="Stimulus">
-                                        </div>
-                                    @endif
+                                    {!! render_exam_question_stem($q, false) !!}
                                 </td>
                                 <td align="center" style="vertical-align: middle; font-weight: bold; font-size: 11pt; color: #059669;">
                                     @if ($showKeys && strtoupper($q->correct_answer) === 'B')
@@ -1163,12 +1234,7 @@
             @if (!empty($matrixTfList))
                 @foreach ($matrixTfList as $q)
                     <div class="question-item">
-                        <span class="q-number">{{ $q->question_number }}.</span>
-                        <div class="q-text">{!! render_exam_question_html($q->question_text) !!}</div>
-
-                        @if ($q->question_image)
-                            <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
-                        @endif
+                        {!! render_exam_question_stem($q, true) !!}
 
                         @php
                             $opts = is_array($q->options) ? $q->options : json_decode($q->options, true);
@@ -1314,12 +1380,7 @@
                                 </td>
                                 <td style="vertical-align: top;">
                                     @if ($leftQ)
-                                        {!! render_exam_question_html($leftQ->question_text) !!}
-                                        @if ($leftQ->question_image)
-                                            <div style="margin-top: 3px;">
-                                                <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($leftQ->question_image) }}" class="q-img" style="max-height: 70px;" alt="Stimulus">
-                                            </div>
-                                        @endif
+                                        {!! render_exam_question_stem($leftQ, false) !!}
                                     @endif
                                 </td>
                                 <td align="center" style="vertical-align: middle; font-weight: bold; font-size: 11pt;">
@@ -1351,12 +1412,7 @@
                 @endif
                 @foreach ($matrixMatchingList as $q)
                     <div class="question-item">
-                        <span class="q-number">{{ $q->question_number }}.</span>
-                        <div class="q-text">{!! render_exam_question_html($q->question_text) !!}</div>
-
-                        @if ($q->question_image)
-                            <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
-                        @endif
+                        {!! render_exam_question_stem($q, true) !!}
 
                         @php
                             $opts = is_array($q->options) ? $q->options : json_decode($q->options, true);
@@ -1408,12 +1464,7 @@
 
             @foreach ($shortAnswerQuestions as $q)
                 <div class="question-item">
-                    <span class="q-number">{{ $q->question_number }}.</span>
-                    <div class="q-text">{!! render_exam_question_html($q->question_text) !!}</div>
-
-                    @if ($q->question_image)
-                        <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
-                    @endif
+                    {!! render_exam_question_stem($q, true) !!}
 
                     <div class="short-answer-line">
                         <strong>Jawaban:</strong>
@@ -1435,12 +1486,7 @@
 
             @foreach ($essayQuestions as $q)
                 <div class="question-item">
-                    <span class="q-number">{{ $q->question_number }}.</span>
-                    <div class="q-text">{!! render_exam_question_html($q->question_text) !!}</div>
-
-                    @if ($q->question_image)
-                        <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
-                    @endif
+                    {!! render_exam_question_stem($q, true) !!}
 
                     @if ($showKeys && !empty($q->correct_answer))
                         <div class="answer-key-box" style="margin-top: 4px; padding: 4px 8px; background: #f0fdf4; border: 1px solid #bbf7d0; font-size: 9pt;">
@@ -1644,16 +1690,26 @@
                         });
                         img.setAttribute('src', fileName);
                     }
-                    img.style.maxWidth = '95%';
-                    img.style.height = 'auto';
-                    img.style.display = 'block';
-                    img.style.margin = '4pt 0 4pt 15pt';
-                    img.style.border = '1pt solid #ccc';
-                    img.style.padding = '2pt';
+                    if (img.classList.contains('q-img-side')) {
+                        img.style.maxWidth = '100%';
+                        img.style.maxHeight = '85pt';
+                        img.style.height = 'auto';
+                        img.style.display = 'inline-block';
+                        img.style.margin = '0';
+                        img.style.border = 'none';
+                        img.style.padding = '0';
+                    } else {
+                        img.style.maxWidth = '95%';
+                        img.style.height = 'auto';
+                        img.style.display = 'block';
+                        img.style.margin = img.classList.contains('q-img-above') ? '0 0 4pt 0' : '4pt 0 4pt 15pt';
+                        img.style.border = '1pt solid #ccc';
+                        img.style.padding = '2pt';
+                    }
                 });
 
-                // Perapian tabel AKM & Soal di dalam Word (kecuali tabel opsi jawaban 2 kolom)
-                cloneContainer.querySelectorAll('table:not(.options-grid-table)').forEach(tbl => {
+                // Perapian tabel AKM & Soal di dalam Word (kecuali tabel opsi jawaban & layout gambar menyamping)
+                cloneContainer.querySelectorAll('table:not(.options-grid-table):not(.q-side-layout-table)').forEach(tbl => {
                     tbl.setAttribute('border', '1');
                     tbl.setAttribute('cellspacing', '0');
                     tbl.setAttribute('cellpadding', '2');
@@ -1667,6 +1723,22 @@
                         c.style.border = '1pt solid #000000';
                         c.style.padding = '2.5pt 4pt';
                         c.style.fontFamily = "'Times New Roman', Times, serif";
+                    });
+                });
+
+                cloneContainer.querySelectorAll('table.q-side-layout-table').forEach(tbl => {
+                    tbl.setAttribute('border', '0');
+                    tbl.setAttribute('cellspacing', '0');
+                    tbl.setAttribute('cellpadding', '0');
+                    tbl.style.borderCollapse = 'collapse';
+                    tbl.style.border = 'none';
+                    tbl.style.width = '100%';
+                    tbl.style.pageBreakInside = 'avoid';
+                    tbl.style.breakInside = 'avoid';
+                    tbl.querySelectorAll('td').forEach(c => {
+                        c.style.border = 'none';
+                        c.style.verticalAlign = 'middle';
+                        c.style.padding = '0';
                     });
                 });
 

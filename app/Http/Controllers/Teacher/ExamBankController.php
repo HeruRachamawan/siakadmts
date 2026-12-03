@@ -629,6 +629,7 @@ class ExamBankController extends Controller
             'questions.*.question_type' => 'required|string|in:pg,essay,pg_complex,true_false,matching,short_answer',
             'questions.*.question_text' => 'nullable|string',
             'questions.*.question_image' => 'nullable|string|max:255',
+            'questions.*.image_position' => 'nullable|string|in:below,right,left,above',
             'questions.*.options' => 'nullable',
             'questions.*.correct_answer' => 'nullable|string|max:2000',
             'questions.*.score_weight' => 'nullable|numeric|min:0.1',
@@ -663,6 +664,7 @@ class ExamBankController extends Controller
                         'question_type' => $qData['question_type'],
                         'question_text' => $qData['question_text'] ?? null,
                         'question_image' => $qData['question_image'] ?? null,
+                        'image_position' => $qData['image_position'] ?? 'below',
                         'options' => $options,
                         'correct_answer' => !empty($qData['correct_answer'])
                             ? (in_array($qData['question_type'], ['essay', 'short_answer']) ? trim($qData['correct_answer']) : trim(strtoupper($qData['correct_answer'])))
@@ -1373,6 +1375,7 @@ class ExamBankController extends Controller
             'questions.*.question_type' => 'required|in:pg,pg_complex,true_false,agree_disagree,matching,short_answer,essay',
             'questions.*.question_text' => 'nullable|string',
             'questions.*.question_image' => 'nullable|string|max:500',
+            'questions.*.image_position' => 'nullable|string|in:below,right,left,above',
             'questions.*.options' => 'nullable|array',
             'questions.*.correct_answer' => 'nullable|string|max:5000',
             'questions.*.score_weight' => 'nullable|numeric|min:0.1|max:100',
@@ -1400,6 +1403,7 @@ class ExamBankController extends Controller
                         'question_type' => $qType,
                         'question_text' => $item['question_text'] ?? null,
                         'question_image' => $item['question_image'] ?? null,
+                        'image_position' => $item['image_position'] ?? 'below',
                         'options' => $item['options'] ?? null,
                         'correct_answer' => $item['correct_answer'] ?? null,
                         'score_weight' => floatval($item['score_weight'] ?? 1.00),

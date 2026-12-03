@@ -15,6 +15,7 @@ class ExamQuestion extends Model
         'question_type',
         'question_text',
         'question_image',
+        'image_position',
         'options',
         'correct_answer',
         'score_weight',
