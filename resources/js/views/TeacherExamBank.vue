@@ -4063,7 +4063,7 @@ const previewKunci = () => {
 };
 
 // Smart Auto-Generate Kisi-Kisi Engine (Multi-Subject, Arabic/Quran/Hadith Aware & Natural NLP)
-const analyzeQuestionContent = (q, prevQ = null) => {
+const analyzeQuestionContent = (q, prevQ = null, subjectNameOverride = '') => {
   const rawOriginal = (q.question_text || '').trim();
   const cleanHtml = rawOriginal
     .replace(/<[^>]*>/g, ' ')
@@ -4073,7 +4073,8 @@ const analyzeQuestionContent = (q, prevQ = null) => {
     .replace(/\s+/g, ' ')
     .trim();
   const lowerText = cleanHtml.toLowerCase();
-  const currentSubject = (activePackage.value?.subject?.name || '').trim();
+  const noTashkeelText = cleanHtml.replace(/[\u064B-\u065F\u0670]/g, '').toLowerCase();
+  const currentSubject = (subjectNameOverride || targetImportPackage.value?.subject?.name || activePackage.value?.subject?.name || '').trim();
   const currentSubjectLower = currentSubject.toLowerCase();
 
   // Helper: Format string to Title Case
@@ -4237,10 +4238,23 @@ const analyzeQuestionContent = (q, prevQ = null) => {
       detectedDomain = 'qurdis';
     // 1C. JIKA MAPEL BAHASA ARAB ATAU MENGANDUNG HURUF ARAB
     } else if (detectedDomain === 'bahasa_arab' || (hasArabic && (currentSubjectLower.includes('pai') || currentSubjectLower.includes('agama') || currentSubjectLower.includes('arab')))) {
-      if (lowerText.match(/arti|makna|terjemahan|artinya/)) {
-        topic = arabicSnippet ? `Mufradat: ${arabicSnippet}` : 'Mufradat (Kosakata) Bahasa Arab';
-      } else if (lowerText.match(/tarkib|kaidah|dhamir|fi'il|isim|mubtada|khabar|jar|huruf/)) {
+      const hasArabicTopic = (re) => re.test(noTashkeelText);
+      if (hasArabicTopic(/التحيات|respon\s*\/\s*jawaban|ليلتك\s*سعيدة|كيف\s*حالك|الى\s*اللقاء|نهارك\s*سعيد|مساء\s*الخير/)) {
+        topic = 'Ungkapan Sapaan (At-Tahiyyat)';
+      } else if (hasArabicTopic(/تصريف|tashrif|الحرف\s*المزيد|فعل/)) {
+        topic = 'Tashrif dan Kaidah Fi\'il (Kata Kerja)';
+      } else if (hasArabicTopic(/اسم\s*الاشارة|اسماء\s*الاشارة|ايها\s*اسم\s*الاشارة|isim\s*isyarah/)) {
+        topic = 'Isim Isyarah (Kata Tunjuk)';
+      } else if (hasArabicTopic(/ضمائر|ضمير|الضمير|dhamir|ضميري/)) {
+        topic = 'Isim Dhamir (Kata Ganti)';
+      } else if (hasArabicTopic(/ادوات\s*الاستفهام|الاستفهام|adawat\s*al-istifham|kata\s*tanya|5w\s*1h/)) {
+        topic = 'Adawat al-Istifham (Kata Tanya)';
+      } else if (hasArabicTopic(/مذكر|مؤنث|mudzakkar|muannats/)) {
+        topic = 'Isim Mudzakkar dan Muannats';
+      } else if (hasArabicTopic(/الجملة\s*الاسمية|المفعول\s*به|الجملة\s*الصحيحة|tarkib|kaidah|mubtada|khabar/)) {
         topic = 'Kaidah Bahasa Arab (Tarkib)';
+      } else if (lowerText.match(/arti|makna|terjemahan|artinya/) || hasArabicTopic(/ما\s*معنى|غرفة|مرافق/)) {
+        topic = arabicSnippet ? `Mufradat: ${arabicSnippet}` : 'Mufradat (Kosakata) Bahasa Arab';
       } else if (arabicSnippet) {
         topic = `Teks Arab: ${arabicSnippet}`;
       } else {
@@ -4559,13 +4573,20 @@ const analyzeQuestionContent = (q, prevQ = null) => {
       if (arabicSnippet) stimulus += ` (${arabicSnippet})`;
       indicator = `${stimulus}, peserta didik dapat menganalisis dan menentukan kandungan atau hikmah yang tersirat dengan tepat.`;
     } else if (detectedDomain === 'bahasa_arab' || hasArabic) {
+      const qTypeAr = q.question_type || 'pg';
       let stimulus = 'Disajikan teks atau kalimat berbahasa Arab' + (arabicSnippet ? ` (${arabicSnippet})` : '');
-      if (lowerText.match(/arti|terjemah|makna/)) {
-        indicator = `${stimulus}, peserta didik dapat menentukan arti kosakata (mufradat) yang tepat.`;
-      } else if (lowerText.match(/tarkib|kaidah|dhamir|fi'il|isim|mubtada/)) {
-        indicator = `${stimulus}, peserta didik dapat melengkapi kalimat menggunakan kaidah tata bahasa (tarkib) yang benar.`;
+      if (noTashkeelText.match(/التحيات|respon\s*\/\s*jawaban|ليلتك\s*سعيدة|كيف\s*حالك|الى\s*اللقاء|نهارك\s*سعيد|مساء\s*الخير/)) {
+        indicator = `${stimulus}, peserta didik dapat menentukan ungkapan sapaan atau respons (at-tahiyyat) yang sesuai dengan tepat.`;
+      } else if (noTashkeelText.match(/تصريف|tashrif/)) {
+        indicator = `Terkait materi ${topic}, peserta didik dapat menuliskan pola tashrif kata kerja bahasa Arab secara lengkap dan benar.`;
+      } else if (qTypeAr === 'essay' || lowerText.match(/jelaskan\s+definisi|sebutkan.*contoh|perbedaan/)) {
+        indicator = `Disajikan pertanyaan mengenai ${topic}, peserta didik dapat menjelaskan kaidah beserta contoh penerapannya dalam bahasa Arab dengan tepat.`;
+      } else if (lowerText.match(/arti|terjemah|makna/) || noTashkeelText.match(/ما\s*معنى/)) {
+        indicator = `${stimulus}, peserta didik dapat menentukan arti atau terjemahan kosakata (mufradat) dengan tepat.`;
+      } else if (noTashkeelText.match(/تعيين|اسم\s*الاشارة|ضمير|ضمائر|الجملة\s*الاسمية|الجملة\s*الصحيحة|المفعول\s*به|مزيد|مذكر|مؤنث|tarkib|kaidah|dhamir|fi'il|isim/)) {
+        indicator = `${stimulus}, peserta didik dapat menganalisis dan menentukan unsur tata bahasa (tarkib) yang benar.`;
       } else {
-        indicator = `${stimulus}, peserta didik dapat menentukan jawaban yang tepat mengenai teks tersebut.`;
+        indicator = `${stimulus}, peserta didik dapat melengkapi atau menentukan jawaban yang tepat sesuai konteks kalimat bahasa Arab.`;
       }
     } else {
       // Tentukan frasa pembuka stimulus yang tepat
@@ -4645,13 +4666,16 @@ const analyzeQuestionContent = (q, prevQ = null) => {
 
   if (
     qType === 'pg_complex' ||
-    lowerText.match(/mengapa|analisis|evaluasi|simpulkan|faktor|kendala|dampak|solusi|perbedaan|membandingkan|kombinasi|strategi|merancang|buatlah|penyebab|akibat/i)
+    lowerText.match(/mengapa|analisis|evaluasi|simpulkan|faktor|kendala|dampak|solusi|perbedaan|membandingkan|kombinasi|strategi|merancang|buatlah|penyebab|akibat/i) ||
+    noTashkeelText.match(/الجملة\s*الصحيحة|تصريف|tashrif|الحرف\s*المزيد|تعريف|لماذا/)
   ) {
     cognitive = 'L3';
   } else if (
     qType === 'matching' ||
     qType === 'true_false' ||
-    lowerText.match(/langkah|cara|prosedur|fungsi|kegunaan|bagaimana|hitung|mengurutkan|terapkan|gunakan|tentukan|hasil dari|pasangkan|manfaat|contoh|perilaku|cerminan/i)
+    qType === 'essay' ||
+    lowerText.match(/langkah|cara|prosedur|fungsi|kegunaan|bagaimana|hitung|mengurutkan|terapkan|gunakan|tentukan|hasil dari|pasangkan|manfaat|contoh|perilaku|cerminan|merupakan bentuk|jelaskan/i) ||
+    noTashkeelText.match(/ايها\s*اسم\s*الاشارة|المفعول\s*به|respon\s*\/\s*jawaban/)
   ) {
     cognitive = 'L2';
   } else {
@@ -5814,9 +5838,27 @@ const commitDocxOrTextImport = async () => {
   if (!importPreviewQuestions.value.length || !targetImportPackage.value) return;
   importing.value = true;
   try {
+    const pkgSubjectName = targetImportPackage.value?.subject?.name || '';
+    const enrichedQuestions = [];
+    for (let idx = 0; idx < importPreviewQuestions.value.length; idx++) {
+      const q = { ...importPreviewQuestions.value[idx] };
+      if (!q.material || !q.indicator || !q.basic_competency) {
+        const prevQ = idx > 0 ? enrichedQuestions[idx - 1] : null;
+        const autoKisi = analyzeQuestionContent(q, prevQ, pkgSubjectName);
+        if (!q.material) q.material = autoKisi.material;
+        if (!q.indicator) q.indicator = autoKisi.indicator;
+        if (!q.basic_competency) q.basic_competency = autoKisi.basic_competency;
+        if (!q.cognitive_level || q.cognitive_level === 'L1') {
+          q.cognitive_level = autoKisi.cognitive_level;
+          q.difficulty_level = autoKisi.difficulty_level;
+        }
+      }
+      enrichedQuestions.push(q);
+    }
+
     const res = await api.post(`/teacher/exam-bank/${targetImportPackage.value.id}/import-questions-batch`, {
       mode: importCommitMode.value,
-      questions: importPreviewQuestions.value
+      questions: enrichedQuestions
     });
     const d = res.data || res;
     if (res.status === 'success' || d.status === 'success') {

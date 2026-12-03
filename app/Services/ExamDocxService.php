@@ -623,8 +623,23 @@ class ExamDocxService
                     continue;
                 }
                 if ($current && in_array($current['question_type'], ['essay', 'short_answer'], true)) {
-                    $lastTarget = 'correct_answer';
-                    continue;
+                    // Look ahead: if the next non-empty paragraph is a bottom numbered answer key list ("1. B", "1. ب (B)..."), exit Essay into bottom key section!
+                    $nextIsBottomKeyList = false;
+                    for ($la = $idx + 1; $la < count($blocks); $la++) {
+                        if (($blocks[$la]['kind'] ?? '') === 'paragraph') {
+                            $laText = $this->normalizeLeadingArabicDigits(trim((string) ($blocks[$la]['text'] ?? '')));
+                            if ($laText === '') continue;
+                            $nextIsBottomKeyList = $this->looksLikeBottomAnswerKeyLine($laText);
+                            break;
+                        }
+                        if (($blocks[$la]['kind'] ?? '') === 'table_rows') {
+                            break;
+                        }
+                    }
+                    if (!$nextIsBottomKeyList) {
+                        $lastTarget = 'correct_answer';
+                        continue;
+                    }
                 }
                 $flushCurrent();
                 $inAnswerKeySection = true;
@@ -3024,14 +3039,34 @@ class ExamDocxService
 
     private function looksLikeBottomAnswerKeyLine(string $line): bool
     {
-        return (bool) preg_match('/^\d{1,3}\s*[\.\)\:\-]\s*(?:[A-Ea-e](?:,\s*[A-Ea-e])*|benar|salah|b|s)(?:\s+\d{1,3}\s*[\.\)\:\-]|$)/iu', $line);
+        $clean = trim(str_replace(["ا\u{0654}", "ا\u{0655}", "\u{06D4}"], ['أ', 'إ', '.'], $line));
+        return (bool) preg_match('/^\d{1,3}\s*[\.\)\:\-]\s*(?:(?:[A-Ea-e](?:\s*[,;]\s*[A-Ea-e])+)|benar|salah|(?:[A-Ea-e]|أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)(?=\s*(?:[\.\)\(,;—–\-:]|\d|$)))(?:\s*\([A-Ea-e]\))?(?:\s+(?:\d{1,3}\s*[\.\)\:\-]|(?:[—–\-:]|\()\S*)|$)/iu', $clean)
+            || (bool) preg_match('/^\d{1,3}\s*[\.\)\:\-]\s*(?:[A-Ea-e]|أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)\s*[\.\)]?\s*[—–\-:]/iu', $clean);
     }
 
     private function parseBottomAnswerKeysLine(string $line, array &$bottomKeys): void
     {
-        if (preg_match_all('/(\d{1,3})\s*[\.\)\:\-]\s*([A-Ea-e,\s]+|benar|salah|b|s)(?=\s+\d{1,3}\s*[\.\)]|$)/iu', $line, $matches, PREG_SET_ORDER)) {
+        $clean = trim(str_replace(["ا\u{0654}", "ا\u{0655}", "\u{06D4}"], ['أ', 'إ', '.'], $line));
+        // Multi-item single line: e.g. "1. B   2. D   3. C" or "1. ب   2. د"
+        $multiMatched = preg_match_all('/(\d{1,3})\s*[\.\)\:\-]\s*([A-Ea-e](?:\s*,\s*[A-Ea-e])*|benar|salah|(?:أ|ا|إ|آ|ب|ج|ت|د|ث|هـ|ه)(?:\s*\([A-Ea-e]\))?)(?=\s+\d{1,3}\s*[\.\)\:\-]|$)/iu', $clean, $matches, PREG_SET_ORDER);
+        if ($multiMatched && count($matches) >= 2) {
             foreach ($matches as $m) {
                 $bottomKeys[intval($m[1])] = trim($m[2]);
+            }
+            return;
+        }
+
+        // Single-item line (supports "1. B", "1. ب", "1. ب (B) — teks", "1. A, C, D", "31. Benar")
+        if (preg_match('/^(\d{1,3})\s*[\.\)\:\-]\s*(?:([A-Ea-e](?:\s*,\s*[A-Ea-e])+)|(' . self::OPTION_MARKER_REGEX . ')(?:\s*\(\s*([A-Ea-e])\s*\))?(?:\s*[\.\)]?\s*(?:[—–\-:]\s*.*)?)?|(benar|salah))$/iu', $clean, $sm)) {
+            $num = intval($sm[1]);
+            if (!empty($sm[2])) {
+                $bottomKeys[$num] = trim($sm[2]);
+            } elseif (!empty($sm[4])) {
+                $bottomKeys[$num] = strtoupper(trim($sm[4]));
+            } elseif (!empty($sm[3])) {
+                $bottomKeys[$num] = $this->normalizeOptionMarker($sm[3]) ?? trim($sm[3]);
+            } elseif (!empty($sm[5])) {
+                $bottomKeys[$num] = trim($sm[5]);
             }
         }
     }
