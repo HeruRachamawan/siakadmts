@@ -315,6 +315,20 @@
             break-inside: avoid;
             page-break-inside: avoid;
         }
+        .q-text img,
+        .answer-key-box img {
+            display: block;
+            max-width: 95%;
+            max-height: 155px;
+            width: auto;
+            height: auto;
+            margin: 4px 0;
+            border: 1px solid #ccc;
+            padding: 2px;
+            object-fit: contain;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
         .q-img.q-img-above {
             margin: 0 0 4px 0 !important;
         }
@@ -1153,6 +1167,15 @@
                     $seg = preg_replace_callback('/([₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎]+)/u', function ($m) use ($subBackMap) {
                         return '<sub>' . strtr($m[1], $subBackMap) . '</sub>';
                     }, (string) $seg);
+                    // 4. Render [IMG:exam-questions/...] markers (e.g. embedded key diagrams) cleanly as images
+                    $seg = preg_replace_callback(
+                        '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
+                        function ($m) {
+                            $url = \App\Models\ExamPackage::resolveQuestionImageUrl($m[1]);
+                            return $url ? ('<img src="' . e($url) . '" alt="Gambar Kunci" class="q-key-img">') : '';
+                        },
+                        (string) $seg
+                    );
 
                     $parts[$idx] = $seg;
                 }
@@ -1164,8 +1187,9 @@
             function render_exam_question_html($text) {
                 if (!$text) return 'Soal belum diisi.';
                 if (strip_tags($text) !== $text) {
-                    $allowed = '<b><strong><i><em><u><s><strike><sub><sup><span><p><div><br><table><thead><tbody><tr><th><td><ul><ol><li>';
+                    $allowed = '<b><strong><i><em><u><s><strike><sub><sup><span><p><div><br><img><table><thead><tbody><tr><th><td><ul><ol><li>';
                     $cleaned = strip_tags($text, $allowed);
+                    $cleaned = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $cleaned);
                     $cleaned = preg_replace('/text-indent\s*:\s*-[^;"]+;?/i', 'text-indent:0;', $cleaned);
                     $cleaned = preg_replace('/margin-left\s*:\s*-[^;"]+;?/i', 'margin-left:0;', $cleaned);
                     return format_word_math_print_html($cleaned);

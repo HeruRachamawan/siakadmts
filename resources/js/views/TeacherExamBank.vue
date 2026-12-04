@@ -1271,8 +1271,60 @@
                     <tbody class="divide-y divide-slate-100">
                       <tr v-for="tq in blk.items" :key="'ptf-' + tq.question_number" class="hover:bg-slate-50/70">
                         <td class="px-3 py-2 text-center font-bold text-slate-800 border-r border-slate-100 align-top">{{ tq.question_number }}.</td>
-                        <td class="px-3 py-2 text-slate-800 border-r border-slate-100 align-top">
+                        <td class="px-3 py-2 text-slate-800 border-r border-slate-100 align-top space-y-1.5">
                           <div v-html="tq.question_text || '-'"></div>
+                          <div v-if="tq.question_image" class="flex items-center gap-2 pt-1 flex-wrap">
+                            <img
+                              :src="getStorageUrl(tq.question_image)"
+                              class="max-h-20 rounded border border-slate-200 bg-slate-50 p-0.5 object-contain"
+                              alt="Gambar B/S"
+                            />
+                            <button
+                              type="button"
+                              @click="triggerPreviewImageUpload(tq, 'question')"
+                              class="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold cursor-pointer"
+                            >
+                              Ganti
+                            </button>
+                            <button
+                              type="button"
+                              @click="clearPreviewQuestionImage(tq)"
+                              class="px-2 py-0.5 rounded bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold cursor-pointer"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                          <div
+                            v-else-if="tq.needs_image"
+                            tabindex="0"
+                            @paste.prevent="handlePreviewCardPaste($event, tq, 'question')"
+                            @focus="previewPasteActiveQuestionNum = tq.question_number"
+                            @blur="previewPasteActiveQuestionNum = null"
+                            class="p-2 rounded-lg border-2 border-dashed transition outline-none flex items-center justify-between gap-2"
+                            :class="previewPasteActiveQuestionNum === tq.question_number ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200' : 'border-amber-300 bg-amber-50/70 hover:border-amber-400'"
+                          >
+                            <span class="text-[10px] text-amber-900 leading-snug">
+                              🖼️ <strong>Slot Gambar No. {{ tq.question_number }}</strong> — klik lalu <strong>Ctrl+V</strong> atau pilih gambar.
+                            </span>
+                            <button
+                              type="button"
+                              @click.stop="triggerPreviewImageUpload(tq, 'question')"
+                              :disabled="previewUploadingQuestionNum === tq.question_number"
+                              class="shrink-0 px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              {{ previewUploadingQuestionNum === tq.question_number ? '...' : 'Pilih' }}
+                            </button>
+                          </div>
+                          <div v-else class="pt-0.5">
+                            <button
+                              type="button"
+                              @click="triggerPreviewImageUpload(tq, 'question')"
+                              class="px-2 py-0.5 rounded bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 text-[10px] font-semibold cursor-pointer"
+                              title="Tambahkan gambar untuk pernyataan ini"
+                            >
+                              + Gambar
+                            </button>
+                          </div>
                         </td>
                         <td class="px-3 py-2 text-center border-r border-slate-100 align-middle">
                           <button
@@ -1501,13 +1553,53 @@
                     class="w-full px-2.5 py-1.5 text-[11px] rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:ring-1 focus:ring-emerald-400 focus:border-emerald-500"
                   />
                 </div>
-                <div v-else-if="blk.q.question_type === 'essay'" class="pt-1">
+                <div v-else-if="blk.q.question_type === 'essay'" class="pt-1 space-y-1.5">
                   <textarea
                     v-model="blk.q.correct_answer"
                     rows="2"
                     placeholder="Ketik kunci / pedoman jawaban uraian di sini (opsional)..."
                     class="w-full px-2.5 py-1.5 text-[11px] rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:ring-1 focus:ring-emerald-400 focus:border-emerald-500"
                   ></textarea>
+                  <div v-if="extractKeyImages(blk.q.correct_answer).length > 0" class="flex flex-wrap gap-2">
+                    <div
+                      v-for="kImg in extractKeyImages(blk.q.correct_answer)"
+                      :key="kImg"
+                      class="relative group border border-emerald-200 rounded-lg bg-emerald-50/40 p-1"
+                    >
+                      <img :src="getStorageUrl(kImg)" class="max-h-24 rounded object-contain" alt="Gambar kunci jawaban" />
+                      <button
+                        type="button"
+                        @click="removeKeyImageToken(blk.q, kImg)"
+                        class="mt-1 w-full px-1.5 py-0.5 rounded bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[9px] font-bold cursor-pointer"
+                      >
+                        Hapus Gambar Kunci
+                      </button>
+                    </div>
+                  </div>
+                  <div
+                    tabindex="0"
+                    @paste.prevent="handlePreviewCardPaste($event, blk.q, 'key')"
+                    @focus="previewPasteActiveQuestionNum = 'key-' + blk.q.question_number"
+                    @blur="previewPasteActiveQuestionNum = null"
+                    class="px-2.5 py-1.5 rounded-lg border border-dashed transition outline-none flex items-center justify-between gap-2 text-[10px]"
+                    :class="blk.q.needs_key_image
+                      ? (previewPasteActiveQuestionNum === 'key-' + blk.q.question_number ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200 text-indigo-900' : 'border-amber-300 bg-amber-50/80 text-amber-900')
+                      : (previewPasteActiveQuestionNum === 'key-' + blk.q.question_number ? 'border-emerald-500 bg-emerald-50/70 text-emerald-900' : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:border-emerald-300')"
+                  >
+                    <span>
+                      {{ blk.q.needs_key_image ? '🖼️ Gambar Kunci Word tertunda —' : '🖼️ Gambar Kunci Jawaban (opsional):' }}
+                      klik lalu <strong>Ctrl+V</strong> setelah <em>Copy Image</em>, atau pilih file.
+                    </span>
+                    <button
+                      type="button"
+                      @click.stop="triggerPreviewImageUpload(blk.q, 'key')"
+                      :disabled="previewUploadingQuestionNum === blk.q.question_number"
+                      class="shrink-0 px-2 py-0.5 rounded font-bold border cursor-pointer"
+                      :class="blk.q.needs_key_image ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600' : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200'"
+                    >
+                      + Gambar Kunci
+                    </button>
+                  </div>
                 </div>
               </div>
             </template>
@@ -3675,6 +3767,7 @@ const previewUploadingQuestionNum = ref(null);
 const previewPasteActiveQuestionNum = ref(null);
 const previewImageFileInput = ref(null);
 const previewFileTargetQuestion = ref(null);
+const previewFileTargetMode = ref('question'); // 'question' | 'key'
 const parsingImport = ref(false);
 const importPreviewQuestions = ref([]);
 const importPreviewWarnings = ref([]);
@@ -5930,21 +6023,49 @@ const uploadPackageImageUrl = async (url, packageId) => {
   return null;
 };
 
-const clearNeedsImageWarning = (questionNumber) => {
-  const prefix = `No. ${questionNumber}: Gambar dari Word desktop`;
+const clearNeedsImageWarning = (questionNumber, mode = 'question') => {
+  const prefix = mode === 'key'
+    ? `No. ${questionNumber}: Gambar pada kunci jawaban`
+    : `No. ${questionNumber}: Gambar dari Word desktop`;
   importPreviewWarnings.value = importPreviewWarnings.value.filter((w) => !String(w).startsWith(prefix));
 };
 
-const attachUploadedPreviewImage = async (file, question) => {
+const extractKeyImages = (keyText) => {
+  const matches = String(keyText || '').matchAll(/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/gi);
+  return Array.from(matches, (m) => m[1]);
+};
+
+const removeKeyImageToken = (question, imgPath) => {
+  if (!question || !imgPath) return;
+  const escaped = String(imgPath).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  question.correct_answer = String(question.correct_answer || '')
+    .replace(new RegExp(`\\s*\\[IMG:${escaped}\\]`, 'gi'), '')
+    .trim();
+};
+
+const appendUploadedKeyImageToken = (question, filename) => {
+  const tok = `[IMG:${filename}]`;
+  const cur = String(question.correct_answer || '').trim();
+  question.correct_answer = cur ? `${cur}\n${tok}` : tok;
+  question.needs_key_image = false;
+  clearNeedsImageWarning(question.question_number, 'key');
+};
+
+const attachUploadedPreviewImage = async (file, question, mode = 'question') => {
   if (!file || !targetImportPackage.value || !question) return;
   previewUploadingQuestionNum.value = question.question_number;
   try {
     const filename = await uploadPackageImageFile(file, targetImportPackage.value.id);
     if (filename) {
-      question.question_image = filename;
-      question.needs_image = false;
-      clearNeedsImageWarning(question.question_number);
-      toast.success(`Gambar untuk soal No. ${question.question_number} berhasil ditempel!`);
+      if (mode === 'key') {
+        appendUploadedKeyImageToken(question, filename);
+        toast.success(`Gambar kunci jawaban No. ${question.question_number} berhasil ditempel!`);
+      } else {
+        question.question_image = filename;
+        question.needs_image = false;
+        clearNeedsImageWarning(question.question_number, 'question');
+        toast.success(`Gambar untuk soal No. ${question.question_number} berhasil ditempel!`);
+      }
     } else {
       toast.error('Gagal mengunggah gambar.');
     }
@@ -5955,8 +6076,9 @@ const attachUploadedPreviewImage = async (file, question) => {
   }
 };
 
-const triggerPreviewImageUpload = (question) => {
+const triggerPreviewImageUpload = (question, mode = 'question') => {
   previewFileTargetQuestion.value = question;
+  previewFileTargetMode.value = mode;
   if (previewImageFileInput.value) {
     previewImageFileInput.value.value = '';
     previewImageFileInput.value.click();
@@ -5966,16 +6088,18 @@ const triggerPreviewImageUpload = (question) => {
 const handlePreviewImageFileChange = async (event) => {
   const file = event.target.files?.[0];
   const targetQ = previewFileTargetQuestion.value;
+  const mode = previewFileTargetMode.value || 'question';
   previewFileTargetQuestion.value = null;
+  previewFileTargetMode.value = 'question';
   if (!file || !targetQ) return;
-  await attachUploadedPreviewImage(file, targetQ);
+  await attachUploadedPreviewImage(file, targetQ, mode);
 };
 
-const handlePreviewCardPaste = async (event, question) => {
+const handlePreviewCardPaste = async (event, question, mode = 'question') => {
   const clipboard = event.clipboardData || window.clipboardData;
   const imgFile = extractClipboardImageFile(clipboard);
   if (imgFile) {
-    await attachUploadedPreviewImage(imgFile, question);
+    await attachUploadedPreviewImage(imgFile, question, mode);
     return;
   }
   const html = clipboard?.getData('text/html') || '';
@@ -5985,7 +6109,7 @@ const handlePreviewCardPaste = async (event, question) => {
     if (src.startsWith('data:image/')) {
       const f = dataUrlToImageFile(src);
       if (f) {
-        await attachUploadedPreviewImage(f, question);
+        await attachUploadedPreviewImage(f, question, mode);
         return;
       }
     } else if (src.startsWith('https://')) {
@@ -5993,10 +6117,15 @@ const handlePreviewCardPaste = async (event, question) => {
       try {
         const filename = await uploadPackageImageUrl(src, targetImportPackage.value.id);
         if (filename) {
-          question.question_image = filename;
-          question.needs_image = false;
-          clearNeedsImageWarning(question.question_number);
-          toast.success(`Gambar untuk soal No. ${question.question_number} berhasil diunduh!`);
+          if (mode === 'key') {
+            appendUploadedKeyImageToken(question, filename);
+            toast.success(`Gambar kunci jawaban No. ${question.question_number} berhasil diunduh!`);
+          } else {
+            question.question_image = filename;
+            question.needs_image = false;
+            clearNeedsImageWarning(question.question_number, 'question');
+            toast.success(`Gambar untuk soal No. ${question.question_number} berhasil diunduh!`);
+          }
           return;
         }
       } catch (_) {
@@ -6004,6 +6133,9 @@ const handlePreviewCardPaste = async (event, question) => {
       } finally {
         previewUploadingQuestionNum.value = null;
       }
+    } else if (src.startsWith('file://')) {
+      toast.warning('Anda menyalin teks + gambar dari Word (diblokir browser). Klik KANAN gambarnya saja di Word -> Copy -> lalu Ctrl+V di sini, atau klik Pilih File Gambar.');
+      return;
     }
   }
   toast.warning('Clipboard tidak berisi gambar yang bisa dibaca browser. Gunakan klik kanan Copy Image atau Pilih File Gambar.');
@@ -6027,7 +6159,9 @@ const processBulkImageJobs = async (jobs, packageId) => {
       chunk.map(async (job) => {
         try {
           let filename = null;
-          if (job.kind === 'data') {
+          if (job.kind === 'file' && job.file) {
+            filename = await uploadPackageImageFile(job.file, packageId);
+          } else if (job.kind === 'data') {
             const f = dataUrlToImageFile(job.src);
             if (f) filename = await uploadPackageImageFile(f, packageId);
           } else if (job.kind === 'https') {
@@ -6437,8 +6571,19 @@ const handleBulkPaste = (event) => {
     };
 
     Array.from(doc.body.childNodes).forEach(walkNode);
-    const converted = outputLines.join('\n').trim();
+    let converted = outputLines.join('\n').trim();
     if (!converted) return;
+
+    // If mixed text + 1 image paste carries the image file in clipboard.files/items, auto-upload it too
+    if (localBlockedCount === 1 && imageJobs.length === 0 && pkgId) {
+      const mixedClipboardFile = extractClipboardImageFile(clipboard);
+      if (mixedClipboardFile) {
+        const token = `[[IMG_JOB_${pasteBatchId}_0]]`;
+        converted = converted.replace('[IMG_PENDING]', token);
+        imageJobs.push({ token, kind: 'file', file: mixedClipboardFile });
+        localBlockedCount = 0;
+      }
+    }
 
     insertTextAtCursor(el, converted);
     if (localBlockedCount > 0) {
