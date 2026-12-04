@@ -1116,85 +1116,12 @@
         $secIdx = 0;
         if (!function_exists('format_word_math_print_html')) {
             function format_word_math_print_html($html) {
-                $htmlStr = (string) $html;
-                if ($htmlStr === '') return '';
-                $supBackMap = [
-                    '⁰' => '0', '¹' => '1', '²' => '2', '³' => '3', '⁴' => '4',
-                    '⁵' => '5', '⁶' => '6', '⁷' => '7', '⁸' => '8', '⁹' => '9',
-                    '⁺' => '+', '⁻' => '-', '⁼' => '=', '⁽' => '(', '⁾' => ')',
-                    'ⁿ' => 'n', 'ⁱ' => 'i', 'ᵒ' => 'o',
-                ];
-                $subBackMap = [
-                    '₀' => '0', '₁' => '1', '₂' => '2', '₃' => '3', '₄' => '4',
-                    '₅' => '5', '₆' => '6', '₇' => '7', '₈' => '8', '₉' => '9',
-                    '₊' => '+', '₋' => '-', '₌' => '=', '₍' => '(', '₎' => ')',
-                ];
-
-                $parts = preg_split('/(<[^>]+>)/u', $htmlStr, -1, PREG_SPLIT_DELIM_CAPTURE);
-                if (!is_array($parts)) {
-                    return $htmlStr;
-                }
-
-                foreach ($parts as $idx => $part) {
-                    if ($idx % 2 === 1 || $part === '') {
-                        continue;
-                    }
-                    // 1. Compound algebraic parenthesized fractions containing digits or operators: (x + 1)/(x - 2)
-                    $seg = preg_replace_callback(
-                        '/\(([^()<>]*[\d+\-*×÷=][^()<>]*)\)\s*\/\s*\(([^()<>]*[\d+\-*×÷=][^()<>]*)\)/u',
-                        function ($m) {
-                            return '<span class="math-frac"><span class="math-frac-num">' . trim($m[1]) . '</span><span class="math-frac-den">' . trim($m[2]) . '</span></span>';
-                        },
-                        $part
-                    );
-                    // 2. Numeric / simple variable fractions (e.g. 3/6, 7 4/6, 25/32, 26/100), skipping dates & 4-digit school years
-                    $seg = preg_replace_callback(
-                        '/(?<![\p{L}\d\/.,°])(?<!No\.\s)(?<!no\.\s)(?<!Hal\.\s)(?<!TP\s)(?<!Kelas\s)(\d{1,4}(?:[a-zA-Z])?)\s*\/\s*(\d{1,4}(?:[a-zA-Z])?)(?![\p{L}\d\/.])/u',
-                        function ($m) {
-                            $num = $m[1];
-                            $den = $m[2];
-                            if (ctype_digit($num) && ctype_digit($den) && intval($num) >= 1900 && intval($den) >= 1900) {
-                                return $m[0];
-                            }
-                            return '<span class="math-frac"><span class="math-frac-num">' . $num . '</span><span class="math-frac-den">' . $den . '</span></span>';
-                        },
-                        (string) $seg
-                    );
-                    // 3. Render Unicode superscript/subscript runs uniformly using Times New Roman <sup>/<sub>
-                    $seg = preg_replace_callback('/([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱᵒ]+)/u', function ($m) use ($supBackMap) {
-                        return '<sup>' . strtr($m[1], $supBackMap) . '</sup>';
-                    }, (string) $seg);
-                    $seg = preg_replace_callback('/([₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎]+)/u', function ($m) use ($subBackMap) {
-                        return '<sub>' . strtr($m[1], $subBackMap) . '</sub>';
-                    }, (string) $seg);
-                    // 4. Render [IMG:exam-questions/...] markers (e.g. embedded key diagrams) cleanly as images
-                    $seg = preg_replace_callback(
-                        '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
-                        function ($m) {
-                            $url = \App\Models\ExamPackage::resolveQuestionImageUrl($m[1]);
-                            return $url ? ('<img src="' . e($url) . '" alt="Gambar Kunci" class="q-key-img">') : '';
-                        },
-                        (string) $seg
-                    );
-
-                    $parts[$idx] = $seg;
-                }
-
-                return implode('', $parts);
+                return \App\Services\ExamDocxService::formatPrintHtmlContent((string) $html);
             }
         }
         if (!function_exists('render_exam_question_html')) {
             function render_exam_question_html($text) {
-                if (!$text) return 'Soal belum diisi.';
-                if (strip_tags($text) !== $text) {
-                    $allowed = '<b><strong><i><em><u><s><strike><sub><sup><span><p><div><br><img><table><thead><tbody><tr><th><td><ul><ol><li>';
-                    $cleaned = strip_tags($text, $allowed);
-                    $cleaned = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $cleaned);
-                    $cleaned = preg_replace('/text-indent\s*:\s*-[^;"]+;?/i', 'text-indent:0;', $cleaned);
-                    $cleaned = preg_replace('/margin-left\s*:\s*-[^;"]+;?/i', 'margin-left:0;', $cleaned);
-                    return format_word_math_print_html($cleaned);
-                }
-                return format_word_math_print_html(nl2br(e($text)));
+                return \App\Services\ExamDocxService::renderPrintQuestionHtml($text !== null ? (string) $text : null);
             }
         }
         if (!function_exists('to_arabic_indic_digits')) {

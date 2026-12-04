@@ -54,7 +54,41 @@
         .formula-box *,
         .signatures,
         .signatures * {
-            font-family: 'Times New Roman', Times, serif !important;
+            font-family: 'Times New Roman', 'Cambria Math', Times, serif !important;
+        }
+        .math-frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            line-height: 1.02;
+            margin: 0 2px;
+            font-family: 'Cambria Math', 'Times New Roman', Times, serif !important;
+            font-size: 0.88em;
+        }
+        .math-frac-num {
+            border-bottom: 1px solid #000;
+            padding: 0 2px 0.5px 2px;
+            text-align: center;
+            display: block;
+        }
+        .math-frac-den {
+            padding: 0.5px 2px 0 2px;
+            text-align: center;
+            display: block;
+        }
+        .q-key-img {
+            display: block;
+            max-width: 95%;
+            max-height: 150px;
+            width: auto;
+            height: auto;
+            margin: 4px 0;
+            border: 1px solid #cbd5e1;
+            padding: 2px;
+            object-fit: contain;
+            break-inside: avoid;
+            page-break-inside: avoid;
         }
 
         /* FLOATING PRINT TOOLBAR (SCREEN ONLY) */
@@ -898,6 +932,17 @@
         $showMatch = $hasRealQuestions ? $matching->isNotEmpty() : true;
         $tfItems = $hasRealQuestions ? $trueFalse : collect(range(31, 35))->map(fn($n) => (object)['question_number' => $n, 'correct_answer' => $defaultTf[$n] ?? 'B']);
         $matchItems = $hasRealQuestions ? $matching : collect(range(36, 40))->map(fn($n) => (object)['question_number' => $n, 'correct_answer' => $defaultMatch[$n] ?? 'A']);
+        $formatTfItemAnswer = function ($qItem) use ($formatTfAnswer) {
+            $ans = strtoupper(trim((string) ($qItem->correct_answer ?? '')));
+            $opts = is_array($qItem->options ?? null) ? $qItem->options : (json_decode((string) ($qItem->options ?? ''), true) ?: []);
+            if ($ans === 'B' && !empty($opts['left_label'])) {
+                return (string) $opts['left_label'];
+            }
+            if ($ans === 'S' && !empty($opts['right_label'])) {
+                return (string) $opts['right_label'];
+            }
+            return $formatTfAnswer($ans);
+        };
     @endphp
 
     @if ($showTf && $showMatch)
@@ -911,7 +956,7 @@
                             @foreach ($tfItems as $q)
                                 <tr>
                                     <td style="width: 25%; text-align: center; font-weight: bold;">{{ $q->question_number }}</td>
-                                    <td style="width: 75%; text-align: center; font-weight: bold;">{{ $formatTfAnswer($q->correct_answer) }}</td>
+                                    <td style="width: 75%; text-align: center; font-weight: bold;">{{ $formatTfItemAnswer($q) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -950,10 +995,10 @@
                     @endphp
                     <tr>
                         <td style="width: 12%; text-align: center; font-weight: bold;">{{ $leftQ->question_number }}</td>
-                        <td style="width: 38%; text-align: center; font-weight: bold;">{{ $formatTfAnswer($leftQ->correct_answer) }}</td>
+                        <td style="width: 38%; text-align: center; font-weight: bold;">{{ $formatTfItemAnswer($leftQ) }}</td>
                         @if ($rightQ)
                             <td style="width: 12%; text-align: center; font-weight: bold;">{{ $rightQ->question_number }}</td>
-                            <td style="width: 38%; text-align: center; font-weight: bold;">{{ $formatTfAnswer($rightQ->correct_answer) }}</td>
+                            <td style="width: 38%; text-align: center; font-weight: bold;">{{ $formatTfItemAnswer($rightQ) }}</td>
                         @else
                             <td style="width: 12%; text-align: center; font-weight: bold; background: #fafafa;">-</td>
                             <td style="width: 38%; text-align: center; font-weight: bold; background: #fafafa;">-</td>
@@ -1006,10 +1051,10 @@
                         @endphp
                         <tr>
                             <td style="width: 12%; text-align: center; font-weight: bold;">{{ $leftQ->question_number }}</td>
-                            <td style="width: 38%; text-align: center; font-weight: bold;">{{ $leftQ->correct_answer ?: '-' }}</td>
+                            <td style="width: 38%; text-align: center; font-weight: bold;">{!! \App\Services\ExamDocxService::formatPrintHtmlContent(nl2br(e($leftQ->correct_answer ?: '-'))) !!}</td>
                             @if ($rightQ)
                                 <td style="width: 12%; text-align: center; font-weight: bold;">{{ $rightQ->question_number }}</td>
-                                <td style="width: 38%; text-align: center; font-weight: bold;">{{ $rightQ->correct_answer ?: '-' }}</td>
+                                <td style="width: 38%; text-align: center; font-weight: bold;">{!! \App\Services\ExamDocxService::formatPrintHtmlContent(nl2br(e($rightQ->correct_answer ?: '-'))) !!}</td>
                             @else
                                 <td style="width: 12%; text-align: center; font-weight: bold; background: #fafafa;">-</td>
                                 <td style="width: 38%; text-align: center; font-weight: bold; background: #fafafa;">-</td>
@@ -1030,7 +1075,7 @@
                     @foreach ($shortAnswer as $q)
                         <tr>
                             <td style="text-align: center; font-weight: bold;">{{ $q->question_number }}</td>
-                            <td style="padding: 4px 8px; font-weight: bold;">{{ $q->correct_answer ?: '-' }}</td>
+                            <td style="padding: 4px 8px; font-weight: bold;">{!! \App\Services\ExamDocxService::formatPrintHtmlContent(nl2br(e($q->correct_answer ?: '-'))) !!}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -1060,7 +1105,7 @@
                         <tr>
                             <td style="text-align: center; font-weight: bold; vertical-align: top;">{{ $q->question_number }}</td>
                             <td style="padding: 4px 6px; text-align: justify; vertical-align: top;">
-                                {!! nl2br(e($q->correct_answer ?: ($q->rubric ?: 'Kunci jawaban dan kriteria penskoran disesuaikan dengan rumusan materi butir soal terkait.'))) !!}
+                                {!! \App\Services\ExamDocxService::formatPrintHtmlContent(nl2br(e($q->correct_answer ?: ($q->rubric ?: 'Kunci jawaban dan kriteria penskoran disesuaikan dengan rumusan materi butir soal terkait.')))) !!}
                             </td>
                             <td style="text-align: center; font-weight: bold; vertical-align: top;">{{ $score }}</td>
                         </tr>

@@ -52,7 +52,42 @@
         .rumusan-box *,
         .signatures,
         .signatures * {
-            font-family: 'Times New Roman', Times, serif !important;
+            font-family: 'Times New Roman', 'Cambria Math', Times, serif !important;
+        }
+        .math-frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            line-height: 1.02;
+            margin: 0 2px;
+            font-family: 'Cambria Math', 'Times New Roman', Times, serif !important;
+            font-size: 0.88em;
+        }
+        .math-frac-num {
+            border-bottom: 1px solid #000;
+            padding: 0 2px 0.5px 2px;
+            text-align: center;
+            display: block;
+        }
+        .math-frac-den {
+            padding: 0.5px 2px 0 2px;
+            text-align: center;
+            display: block;
+        }
+        .q-key-img,
+        .rumusan-box img {
+            display: block;
+            max-width: 95%;
+            max-height: 150px;
+            width: auto;
+            height: auto;
+            margin: 4px 0;
+            border: 1px solid #cbd5e1;
+            padding: 2px;
+            object-fit: contain;
+            break-inside: avoid;
+            page-break-inside: avoid;
         }
 
         /* SCALING ZOOM PRESETS */
@@ -698,7 +733,7 @@
                             <td><strong>Materi Pokok</strong></td>
                             <td>{{ $q->material ?: '-' }}</td>
                             <td><strong>Kunci Jawaban</strong></td>
-                            <td><strong style="color: #059669; font-size: 10.5pt;">{{ $q->correct_answer ?: '-' }}</strong> (Bobot: {{ $q->score_weight ?: 1 }})</td>
+                            <td><strong style="color: #059669; font-size: 10.5pt;">{!! \App\Services\ExamDocxService::formatPrintHtmlContent(nl2br(e($q->correct_answer ?: '-'))) !!}</strong> (Bobot: {{ $q->score_weight ?: 1 }})</td>
                         </tr>
                         <tr>
                             <td><strong>Indikator Soal</strong></td>
@@ -708,7 +743,7 @@
 
                     <div class="rumusan-box">
                         <div class="rumusan-title">RUMUSAN BUTIR SOAL:</div>
-                        <div>{!! (strip_tags($q->question_text) !== $q->question_text) ? strip_tags($q->question_text, '<b><strong><i><em><u><s><strike><sub><sup><span><p><div><br><table><thead><tbody><tr><th><td><ul><ol><li>') : nl2br(e($q->question_text ?? 'Soal belum diisi.')) !!}</div>
+                        <div>{!! \App\Services\ExamDocxService::renderPrintQuestionHtml($q->question_text) !!}</div>
 
                         @if ($q->question_image)
                             <img src="{{ \App\Models\ExamPackage::resolveQuestionImageUrl($q->question_image) }}" class="q-img" alt="Stimulus No {{ $q->question_number }}">
@@ -739,7 +774,7 @@
                                 @foreach ($validOpts as $opt)
                                     <li style="display: flex; align-items: baseline;">
                                         <span class="opt-label">{{ $opt['label'] }}</span>
-                                        <span>{!! $opt['val'] !!}</span>
+                                        <span>{!! \App\Services\ExamDocxService::formatPrintHtmlContent(strip_tags($opt['val']) !== $opt['val'] ? \App\Services\ExamDocxService::renderPrintQuestionHtml($opt['val']) : e($opt['val'])) !!}</span>
                                         @if ($opt['is_correct'])
                                             <span style="font-weight: bold; color: #059669; margin-left: 6px;">✓ (Kunci)</span>
                                         @endif
@@ -770,7 +805,7 @@
                                         <span class="opt-label-complex">
                                             <span class="opt-box">{{ $opt['is_correct'] ? '✓' : '' }}</span>{{ $opt['label'] }}
                                         </span>
-                                        <span>{!! $opt['val'] !!}</span>
+                                        <span>{!! \App\Services\ExamDocxService::formatPrintHtmlContent(strip_tags($opt['val']) !== $opt['val'] ? \App\Services\ExamDocxService::renderPrintQuestionHtml($opt['val']) : e($opt['val'])) !!}</span>
                                         @if ($opt['is_correct'])
                                             <span style="font-weight: bold; color: #059669; margin-left: 6px;">✓ (Kunci)</span>
                                         @endif
@@ -784,14 +819,18 @@
                                 $isSingle = ($opts['mode'] ?? '') === 'single' || empty($statements) || count($statements) <= 1;
                             @endphp
                             @if ($isSingle)
+                                @php
+                                    $tfLeftLabel = !empty($opts['left_label']) ? strtoupper((string) $opts['left_label']) : 'BENAR (B)';
+                                    $tfRightLabel = !empty($opts['right_label']) ? strtoupper((string) $opts['right_label']) : 'SALAH (S)';
+                                @endphp
                                 <div style="margin-top: 6px; font-size: 9pt;">
                                     <span style="font-weight: bold;">Pilihan Kebenaran:</span> &nbsp;
                                     <span style="display: inline-block; padding: 2px 8px; border: 1px solid #444; border-radius: 4px; font-weight: bold; {{ strtoupper($q->correct_answer) === 'B' ? 'background: #d1fae5; color: #065f46;' : '' }}">
-                                        {{ strtoupper($q->correct_answer) === 'B' ? '✓ ' : '' }}BENAR (B)
+                                        {{ strtoupper($q->correct_answer) === 'B' ? '✓ ' : '' }}{{ $tfLeftLabel }}
                                     </span>
                                     &nbsp;
                                     <span style="display: inline-block; padding: 2px 8px; border: 1px solid #444; border-radius: 4px; font-weight: bold; {{ strtoupper($q->correct_answer) === 'S' ? 'background: #fee2e2; color: #991b1b;' : '' }}">
-                                        {{ strtoupper($q->correct_answer) === 'S' ? '✓ ' : '' }}SALAH (S)
+                                        {{ strtoupper($q->correct_answer) === 'S' ? '✓ ' : '' }}{{ $tfRightLabel }}
                                     </span>
                                 </div>
                             @elseif (!empty($statements))

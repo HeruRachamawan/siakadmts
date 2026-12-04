@@ -3949,4 +3949,88 @@ class ExamDocxService
         $chunk = '<p>' . $lineHtml . '</p>';
         return $existingHtml !== '' ? ($existingHtml . $chunk) : $chunk;
     }
+
+    /**
+     * Format text segments inside HTML cleanly for print views:
+     * renders Word-style stacked fractions, uniform superscripts/subscripts, and [IMG:...] key diagrams.
+     */
+    public static function formatPrintHtmlContent(string $html): string
+    {
+        if ($html === '') {
+            return '';
+        }
+
+        $supBackMap = [
+            '⁰' => '0', '¹' => '1', '²' => '2', '³' => '3', '⁴' => '4',
+            '⁵' => '5', '⁶' => '6', '⁷' => '7', '⁸' => '8', '⁹' => '9',
+            '⁺' => '+', '⁻' => '-', '⁼' => '=', '⁽' => '(', '⁾' => ')',
+            'ⁿ' => 'n', 'ⁱ' => 'i', 'ᵒ' => 'o',
+        ];
+        $subBackMap = [
+            '₀' => '0', '₁' => '1', '₂' => '2', '₃' => '3', '₄' => '4',
+            '₅' => '5', '₆' => '6', '₇' => '7', '₈' => '8', '₉' => '9',
+            '₊' => '+', '₋' => '-', '₌' => '=', '₍' => '(', '₎' => ')',
+        ];
+
+        $parts = preg_split('/(<[^>]+>)/u', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if (!is_array($parts)) {
+            return $html;
+        }
+
+        foreach ($parts as $idx => $part) {
+            if ($idx % 2 === 1 || $part === '') {
+                continue;
+            }
+            $seg = preg_replace_callback(
+                '/\(([^()<>]*[\d+\-*×÷=][^()<>]*)\)\s*\/\s*\(([^()<>]*[\d+\-*×÷=][^()<>]*)\)/u',
+                fn($m) => '<span class="math-frac"><span class="math-frac-num">' . trim($m[1]) . '</span><span class="math-frac-den">' . trim($m[2]) . '</span></span>',
+                $part
+            );
+            $seg = preg_replace_callback(
+                '/(?<![\p{L}\d\/.,°])(?<!No\.\s)(?<!no\.\s)(?<!Hal\.\s)(?<!TP\s)(?<!Kelas\s)(\d{1,4}(?:[a-zA-Z])?)\s*\/\s*(\d{1,4}(?:[a-zA-Z])?)(?![\p{L}\d\/.])/u',
+                function ($m) {
+                    $num = $m[1];
+                    $den = $m[2];
+                    if (ctype_digit($num) && ctype_digit($den) && intval($num) >= 1900 && intval($den) >= 1900) {
+                        return $m[0];
+                    }
+                    return '<span class="math-frac"><span class="math-frac-num">' . $num . '</span><span class="math-frac-den">' . $den . '</span></span>';
+                },
+                (string) $seg
+            );
+            $seg = preg_replace_callback('/([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱᵒ]+)/u', fn($m) => '<sup>' . strtr($m[1], $supBackMap) . '</sup>', (string) $seg);
+            $seg = preg_replace_callback('/([₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎]+)/u', fn($m) => '<sub>' . strtr($m[1], $subBackMap) . '</sub>', (string) $seg);
+            $seg = preg_replace_callback(
+                '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
+                function ($m) {
+                    $url = \App\Models\ExamPackage::resolveQuestionImageUrl($m[1]);
+                    return $url ? ('<img src="' . e($url) . '" alt="Gambar Kunci" class="q-key-img">') : '';
+                },
+                (string) $seg
+            );
+
+            $parts[$idx] = $seg;
+        }
+
+        return implode('', $parts);
+    }
+
+    /**
+     * Sanitize and format question HTML (preserving tables, lists, inline images, and math formatting) for print views.
+     */
+    public static function renderPrintQuestionHtml(?string $text): string
+    {
+        if (!$text) {
+            return 'Soal belum diisi.';
+        }
+        if (strip_tags($text) !== $text) {
+            $allowed = '<b><strong><i><em><u><s><strike><sub><sup><span><p><div><br><img><table><thead><tbody><tr><th><td><ul><ol><li>';
+            $cleaned = strip_tags($text, $allowed);
+            $cleaned = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $cleaned);
+            $cleaned = preg_replace('/text-indent\s*:\s*-[^;"]+;?/i', 'text-indent:0;', $cleaned);
+            $cleaned = preg_replace('/margin-left\s*:\s*-[^;"]+;?/i', 'margin-left:0;', $cleaned);
+            return self::formatPrintHtmlContent((string) $cleaned);
+        }
+        return self::formatPrintHtmlContent(nl2br(e($text)));
+    }
 }
