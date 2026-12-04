@@ -1212,7 +1212,7 @@
                 $plain = html_entity_decode(strip_tags($raw), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 $plainCollapsed = trim((string) preg_replace('/\s+/u', ' ', $plain));
                 $noHarakat = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $plainCollapsed);
-                $isShortInstruction = mb_strlen($plainCollapsed) <= 220 && (bool) preg_match('/^(?:اختر|إختر|اكتب|أكتب|إكتب|اكمل|أكمل|اجب|أجب|صل|ضع|بين|Pilihlah|Tentukan|Pasangkan|Jodohkan|Cocokkan|Isilah|Jawablah|Bacalah\s+pernyataan)/iu', $noHarakat);
+                $isShortInstruction = mb_strlen($plainCollapsed) <= 260 && (bool) preg_match('/^(?:[A-F]\.\s*)?(?:اختر|إختر|اكتب|أكتب|إكتب|اكمل|أكمل|اجب|أجب|صل|ضع|بين|Pilihlah|Tentukan|Berilah|Pasangkan|Jodohkan|Cocokkan|Isilah|Jawablah|Bacalah\s+pernyataan)/iu', $noHarakat);
                 if ($isShortInstruction) {
                     return '<div class="stimulus-compact-inline" dir="auto">' . e($plainCollapsed) . '</div>';
                 }
@@ -1504,56 +1504,76 @@
                 }
             @endphp
 
-            {{-- 3A. TABEL UTUH BENAR / SALAH MODE PER-NOMOR (No. 31 s/d 35) --}}
+            {{-- 3A. TABEL UTUH BENAR / SALAH MODE PER-NOMOR (Mendukung multi sub-tabel seperti Kalimat Terbuka/Tertutup & Benar/Salah) --}}
             @if (!empty($singleTfList))
                 @php
-                    $tfStimulus = null;
+                    $tfTableGroups = [];
                     foreach ($singleTfList as $tfQ) {
                         $tfOpts = is_array($tfQ->options) ? $tfQ->options : json_decode($tfQ->options, true);
-                        if (!empty($tfOpts['stimulus'])) {
-                            $tfStimulus = $tfOpts['stimulus'];
-                            break;
+                        $lLbl = trim((string) ($tfOpts['left_label'] ?? ''));
+                        $rLbl = trim((string) ($tfOpts['right_label'] ?? ''));
+                        $stm = trim((string) ($tfOpts['stimulus'] ?? ''));
+                        $sig = $lLbl . '|' . $rLbl;
+                        $lastIdx = count($tfTableGroups) - 1;
+                        if ($lastIdx >= 0 && $tfTableGroups[$lastIdx]['sig'] === $sig && $stm === '') {
+                            $tfTableGroups[$lastIdx]['items'][] = $tfQ;
+                        } else {
+                            $tfTableGroups[] = [
+                                'sig' => $sig,
+                                'left_label' => $lLbl !== '' ? $lLbl : 'Benar',
+                                'right_label' => $rLbl !== '' ? $rLbl : 'Salah',
+                                'is_custom_labels' => ($lLbl !== '' && $rLbl !== ''),
+                                'stimulus' => $stm !== '' ? $stm : null,
+                                'items' => [$tfQ],
+                            ];
                         }
                     }
                 @endphp
-                <p class="section-desc" style="font-weight: bold; margin: 4px 0 8px 0;">Bacalah setiap pernyataan berikut dengan teliti, kemudian berikan tanda centang (✓) pada kolom Benar jika pernyataan sesuai atau pada kolom Salah jika pernyataan tidak sesuai!</p>
 
-                @if ($tfStimulus)
-                    {!! render_table_stimulus_box($tfStimulus) !!}
-                @endif
+                @foreach ($tfTableGroups as $gIdx => $tfGroup)
+                    @if ($tfGroup['stimulus'])
+                        {!! render_table_stimulus_box($tfGroup['stimulus']) !!}
+                    @elseif ($gIdx === 0)
+                        <p class="section-desc" style="font-weight: bold; margin: 4px 0 8px 0;">Bacalah setiap pernyataan berikut dengan teliti, kemudian berikan tanda centang (✓) pada kolom Benar jika pernyataan sesuai atau pada kolom Salah jika pernyataan tidak sesuai!</p>
+                    @endif
 
-                <table class="akm-table">
-                    <thead>
-                        <tr>
-                            <th width="6%" style="text-align: center;">No</th>
-                            <th width="74%" style="text-align: left;">Pernyataan</th>
-                            <th width="10%" style="text-align: center;">Benar</th>
-                            <th width="10%" style="text-align: center;">Salah</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($singleTfList as $q)
+                    @php
+                        $stmtColW = $tfGroup['is_custom_labels'] ? '66%' : '74%';
+                        $optColW = $tfGroup['is_custom_labels'] ? '14%' : '10%';
+                    @endphp
+                    <table class="akm-table" style="margin-bottom: {{ !$loop->last ? '8px' : '0' }};">
+                        <thead>
                             <tr>
-                                <td align="center" style="font-weight: bold; vertical-align: top;">
-                                    <span class="q-num-inline" data-latin="{{ $q->question_number }}." data-arab="{{ to_arabic_indic_digits($q->question_number) }}.">{{ $q->question_number }}.</span>
-                                </td>
-                                <td style="vertical-align: top;">
-                                    {!! render_exam_question_stem($q, false) !!}
-                                </td>
-                                <td align="center" style="vertical-align: middle; font-weight: bold; font-size: 11pt; color: #059669;">
-                                    @if ($showKeys && strtoupper($q->correct_answer) === 'B')
-                                        ✓
-                                    @endif
-                                </td>
-                                <td align="center" style="vertical-align: middle; font-weight: bold; font-size: 11pt; color: #dc2626;">
-                                    @if ($showKeys && strtoupper($q->correct_answer) === 'S')
-                                        ✓
-                                    @endif
-                                </td>
+                                <th width="6%" style="text-align: center;">No</th>
+                                <th width="{{ $stmtColW }}" style="text-align: left;">Pernyataan</th>
+                                <th width="{{ $optColW }}" style="text-align: center;">{{ $tfGroup['left_label'] }}</th>
+                                <th width="{{ $optColW }}" style="text-align: center;">{{ $tfGroup['right_label'] }}</th>
                             </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach ($tfGroup['items'] as $q)
+                                <tr>
+                                    <td align="center" style="font-weight: bold; vertical-align: top;">
+                                        <span class="q-num-inline" data-latin="{{ $q->question_number }}." data-arab="{{ to_arabic_indic_digits($q->question_number) }}.">{{ $q->question_number }}.</span>
+                                    </td>
+                                    <td style="vertical-align: top;">
+                                        {!! render_exam_question_stem($q, false) !!}
+                                    </td>
+                                    <td align="center" style="vertical-align: middle; font-weight: bold; font-size: 11pt; color: #059669;">
+                                        @if ($showKeys && strtoupper($q->correct_answer) === 'B')
+                                            ✓
+                                        @endif
+                                    </td>
+                                    <td align="center" style="vertical-align: middle; font-weight: bold; font-size: 11pt; color: #dc2626;">
+                                        @if ($showKeys && strtoupper($q->correct_answer) === 'S')
+                                            ✓
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                @endforeach
             @endif
 
             {{-- 3B. JIKA ADA SOAL MODE MATRIKS AKM (1 Soal Banyak Pernyataan) --}}

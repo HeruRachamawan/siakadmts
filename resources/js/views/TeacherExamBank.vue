@@ -1250,11 +1250,13 @@
               <!-- TABEL BENAR / SALAH -->
               <div v-else-if="blk.kind === 'tf_table'" class="bg-white rounded-xl border border-purple-200 shadow-2xs overflow-hidden">
                 <div class="px-4 py-2 bg-purple-50 border-b border-purple-200 flex items-center justify-between text-xs">
-                  <span class="font-bold text-purple-900">⚖️ Bagian Benar / Salah ({{ blk.items.length }} Pernyataan)</span>
-                  <span class="text-[11px] text-purple-700">Terbaca sebagai Tabel B / S</span>
+                  <span class="font-bold text-purple-900">
+                    ⚖️ Bagian {{ blk.items[0]?.options?.left_label ? `${blk.items[0].options.left_label} / ${blk.items[0].options.right_label}` : 'Benar / Salah' }} ({{ blk.items.length }} Pernyataan)
+                  </span>
+                  <span class="text-[11px] text-purple-700">Terbaca sebagai Tabel 2 Pilihan</span>
                 </div>
                 <div v-if="blk.items[0]?.options?.stimulus" class="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200 text-xs text-slate-800 leading-relaxed">
-                  <span class="text-[10px] font-bold uppercase tracking-wide text-amber-800 block mb-0.5">📖 Wacana / Bacaan Pengantar Tabel:</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wide text-amber-800 block mb-0.5">📖 Petunjuk / Pengantar Tabel:</span>
                   <div v-html="blk.items[0].options.stimulus"></div>
                 </div>
                 <div class="overflow-x-auto">
@@ -1263,8 +1265,14 @@
                       <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
                         <th class="px-3 py-2 text-center w-12 font-bold border-r border-slate-200">No</th>
                         <th class="px-3 py-2 text-left font-bold border-r border-slate-200">Pernyataan</th>
-                        <th class="px-3 py-2 text-center w-14 font-bold border-r border-slate-200">B</th>
-                        <th class="px-3 py-2 text-center w-14 font-bold border-r border-slate-200">S</th>
+                        <th
+                          class="px-3 py-2 text-center font-bold border-r border-slate-200"
+                          :class="blk.items[0]?.options?.left_label ? 'w-28' : 'w-14'"
+                        >{{ blk.items[0]?.options?.left_label || 'B' }}</th>
+                        <th
+                          class="px-3 py-2 text-center font-bold border-r border-slate-200"
+                          :class="blk.items[0]?.options?.right_label ? 'w-28' : 'w-14'"
+                        >{{ blk.items[0]?.options?.right_label || 'S' }}</th>
                         <th class="px-2 py-2 text-center w-10 font-bold">Hapus</th>
                       </tr>
                     </thead>
@@ -3786,11 +3794,15 @@ const importPreviewBlocks = computed(() => {
       blocks.push({ kind: 'matching_matrix', key: `matching-matrix-${q.question_number}-${idx}`, q });
     } else if (q.question_type === 'matching' || q.question_type === 'true_false') {
       const kind = q.question_type === 'matching' ? 'matching_table' : 'tf_table';
-      if (activeTable && activeTable.kind === kind) {
+      const sig = kind === 'tf_table'
+        ? `${q.options?.left_label || ''}|${q.options?.right_label || ''}`
+        : '';
+      const startsNewStimulusTable = activeTable && Boolean(q.options?.stimulus);
+      if (activeTable && activeTable.kind === kind && activeTable.sig === sig && !startsNewStimulusTable) {
         activeTable.items.push(q);
       } else {
         if (activeTable) blocks.push(activeTable);
-        activeTable = { kind, key: `${kind}-${idx}`, items: [q] };
+        activeTable = { kind, sig, key: `${kind}-${idx}`, items: [q] };
       }
     } else {
       if (activeTable) {
@@ -3806,7 +3818,7 @@ const importPreviewBlocks = computed(() => {
 
 const setPreviewTfKey = (tq, ans) => {
   tq.correct_answer = ans;
-  tq.options = { mode: 'single', answer: ans };
+  tq.options = { ...(tq.options || {}), mode: 'single', answer: ans };
 };
 
 const isPreviewOptionSelected = (q, optKey) => {

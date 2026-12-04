@@ -2509,7 +2509,7 @@ class ExamDocxService
                 }
             }
 
-            // 2. True / False Table (e.g. "No | Pernyataan | B | S" or "NO. | الْجُمْلَةُ (PERNYATAAN) | ص (BENAR) | خ (SALAH)")
+            // 2. True / False & 2-Option Binary Choice Table (e.g. "No | Pernyataan | B | S", "Kalimat Terbuka | Kalimat Tertutup", "Setuju | Tidak Setuju")
             $bIdx = null;
             $sIdx = null;
             $tfAnsIdx = null;
@@ -2518,7 +2518,7 @@ class ExamDocxService
             foreach ($normHeader as $i => $h) {
                 $hNoHarakat = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $h);
                 if ($h === 'no' || $h === 'no.' || $h === 'nomor') $tfNoIdx = $i;
-                elseif (str_contains($h, 'pernyataan') || str_contains($h, 'soal') || str_contains($h, 'kalimat') || str_contains($hNoHarakat, 'جملة')) $tfStmtIdx = $i;
+                elseif (str_contains($h, 'pernyataan') || str_contains($h, 'soal') || (str_contains($h, 'kalimat') && !preg_match('/terbuka|tertutup|positif|negatif|tanya|perintah/iu', $h)) || str_contains($hNoHarakat, 'جملة')) $tfStmtIdx = $i;
                 elseif (preg_match('/(?:^|\b|\()(?:b|benar|ص)(?:\b|\)|$)/iu', $hNoHarakat) && !preg_match('/(?:salah|خ|b\/s)/iu', $hNoHarakat)) $bIdx = $i;
                 elseif (preg_match('/(?:^|\b|\()(?:s|salah|خ)(?:\b|\)|$)/iu', $hNoHarakat) && !preg_match('/(?:benar|ص|b\/s)/iu', $hNoHarakat)) $sIdx = $i;
                 elseif ($h === 'jawaban' || $h === 'kunci' || str_contains($h, 'b/s') || str_contains($h, 'benar/salah')) $tfAnsIdx = $i;
@@ -2531,6 +2531,63 @@ class ExamDocxService
                     }
                 }
             }
+
+            $leftLabel = null;
+            $rightLabel = null;
+            if ($bIdx === null && $sIdx === null && $tfAnsIdx === null && count($header) >= 3) {
+                if ($tfStmtIdx === null) {
+                    foreach ($normHeader as $i => $h) {
+                        if ($i !== $tfNoIdx && $i < count($header) - 2) {
+                            $tfStmtIdx = $i;
+                            break;
+                        }
+                    }
+                }
+                if ($tfStmtIdx !== null) {
+                    $remainingCols = [];
+                    foreach ($normHeader as $i => $h) {
+                        if ($i !== $tfNoIdx && $i !== $tfStmtIdx) {
+                            $remainingCols[] = $i;
+                        }
+                    }
+                    if (count($remainingCols) === 2) {
+                        $c1Text = $normHeader[$remainingCols[0]] ?? '';
+                        $c2Text = $normHeader[$remainingCols[1]] ?? '';
+                        $knownBinaryPair = preg_match('/(?:terbuka|setuju|sesuai|fakta|ya|positif|wajib|halal|mudzakkar|muzakkar)\b/iu', $c1Text)
+                            && preg_match('/(?:tertutup|tidak\s+setuju|tidak\s+sesuai|opini|tidak|negatif|sunnah|haram|muannats|muannas)\b/iu', $c2Text);
+
+                        $binaryDataVotes = 0;
+                        $longTextVotes = 0;
+                        for ($ri = 1; $ri < count($rawRows); $ri++) {
+                            $rCell1 = trim((string) ($rawRows[$ri][$remainingCols[0]]['text'] ?? ''));
+                            $rCell2 = trim((string) ($rawRows[$ri][$remainingCols[1]]['text'] ?? ''));
+                            if (preg_match('/✓|✔|√/u', $rCell1) || preg_match('/✓|✔|√/u', $rCell2)
+                                || (($rCell1 === '' || mb_strlen($rCell1) <= 5) && ($rCell2 === '' || mb_strlen($rCell2) <= 5) && ($rCell1 !== '' || $rCell2 !== ''))
+                            ) {
+                                $binaryDataVotes++;
+                            } elseif (mb_strlen($rCell1) > 15 && mb_strlen($rCell2) > 15) {
+                                $longTextVotes++;
+                            }
+                        }
+
+                        if ($knownBinaryPair || ($currentType === 'true_false' && $binaryDataVotes >= 1 && $longTextVotes === 0)) {
+                            $bIdx = $remainingCols[0];
+                            $sIdx = $remainingCols[1];
+                            $fmtLabel = function (string $raw): string {
+                                $t = trim(preg_replace('/\s+/', ' ', $raw));
+                                return ($t !== '' && mb_strtoupper($t, 'UTF-8') === $t)
+                                    ? mb_convert_case(mb_strtolower($t, 'UTF-8'), MB_CASE_TITLE, 'UTF-8')
+                                    : $t;
+                            };
+                            $rawL = trim((string) ($header[$bIdx]['text'] ?? ''));
+                            $rawR = trim((string) ($header[$sIdx]['text'] ?? ''));
+                            if ($rawL !== '') $leftLabel = $fmtLabel($rawL);
+                            if ($rawR !== '') $rightLabel = $fmtLabel($rawR);
+                        }
+                    }
+                }
+            }
+
             if ($tfStmtIdx !== null && (($bIdx !== null && $sIdx !== null) || $tfAnsIdx !== null)) {
                 return [
                     'type' => 'true_false',
@@ -2540,6 +2597,8 @@ class ExamDocxService
                     'b_idx' => $bIdx,
                     's_idx' => $sIdx,
                     'ans_idx' => $tfAnsIdx,
+                    'left_label' => $leftLabel,
+                    'right_label' => $rightLabel,
                 ];
             }
         }
@@ -2746,6 +2805,10 @@ class ExamDocxService
 
             $qItem = $this->initEmptyQuestion($qNum, 'true_false', $stmtPlain, $stmtHtml ?: e($stmtPlain), $stmtCell['image'] ?? null, $stmtCell['image_position'] ?? 'left');
             $qItem['correct_answer'] = $ans;
+            if (!empty($meta['left_label']) && !empty($meta['right_label'])) {
+                $qItem['left_label'] = $meta['left_label'];
+                $qItem['right_label'] = $meta['right_label'];
+            }
             if (str_starts_with($stmtHtml, '<p>')) {
                 $qItem['question_text'] = $stmtHtml;
             }
@@ -3799,12 +3862,19 @@ class ExamDocxService
         $type = $item['question_type'];
         $stimulus = !empty($item['stimulus']) ? trim((string) $item['stimulus']) : null;
         if ($type === 'true_false') {
+            $existingOpts = is_array($item['options']) ? $item['options'] : [];
             $ans = strtoupper((string) ($item['correct_answer'] ?? 'B'));
             if (str_starts_with($ans, 'S')) $ans = 'S';
             else $ans = 'B';
             $item['correct_answer'] = $ans;
             $opts = ['mode' => 'single', 'answer' => $ans];
             if ($stimulus) $opts['stimulus'] = $stimulus;
+            $lLabel = trim((string) ($item['left_label'] ?? ($existingOpts['left_label'] ?? '')));
+            $rLabel = trim((string) ($item['right_label'] ?? ($existingOpts['right_label'] ?? '')));
+            if ($lLabel !== '' && $rLabel !== '') {
+                $opts['left_label'] = $lLabel;
+                $opts['right_label'] = $rLabel;
+            }
             $item['options'] = $opts;
         } elseif ($type === 'matching') {
             $existingOpts = is_array($item['options']) ? $item['options'] : [];
@@ -3843,7 +3913,7 @@ class ExamDocxService
             $item['options'] = null;
         }
 
-        unset($item['matching_right_text'], $item['matching_right_letter'], $item['is_unnumbered_preamble'], $item['stimulus']);
+        unset($item['matching_right_text'], $item['matching_right_letter'], $item['is_unnumbered_preamble'], $item['stimulus'], $item['left_label'], $item['right_label']);
         return $item;
     }
 
