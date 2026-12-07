@@ -50,8 +50,10 @@
           <BookOpen class="w-5 h-5" />
         </div>
         <div>
-          <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Paket Ujian</span>
-          <div class="text-lg font-bold text-slate-900 font-mono tabular-nums">{{ summary?.total_exams || 0 }} Paket</div>
+          <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {{ activeExamTypeTab === 'all' ? 'Total Paket Ujian' : `Paket ${activeGroupLabel}` }}
+          </span>
+          <div class="text-lg font-bold text-slate-900 font-mono tabular-nums">{{ overviewStats.totalExams }} Paket</div>
         </div>
       </div>
 
@@ -60,8 +62,10 @@
           <Award class="w-5 h-5" />
         </div>
         <div>
-          <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Rata-rata Madrasah</span>
-          <div class="text-lg font-bold text-blue-700 font-mono tabular-nums">{{ summary?.avg_score || '0.00' }}</div>
+          <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {{ activeExamTypeTab === 'all' ? 'Rata-rata Madrasah' : `Rata-rata ${activeGroupLabel}` }}
+          </span>
+          <div class="text-lg font-bold text-blue-700 font-mono tabular-nums">{{ overviewStats.avgScore }}</div>
         </div>
       </div>
 
@@ -70,8 +74,10 @@
           <CheckCircle2 class="w-5 h-5" />
         </div>
         <div>
-          <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Tingkat Ketuntasan</span>
-          <div class="text-lg font-bold text-teal-700 font-mono tabular-nums">{{ summary?.pass_rate || 0 }}%</div>
+          <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {{ activeExamTypeTab === 'all' ? 'Tingkat Ketuntasan' : `Ketuntasan ${activeGroupLabel}` }}
+          </span>
+          <div class="text-lg font-bold text-teal-700 font-mono tabular-nums">{{ overviewStats.passRate }}%</div>
         </div>
       </div>
 
@@ -84,6 +90,85 @@
           <div class="text-lg font-bold text-purple-700 font-mono tabular-nums">{{ summary?.teachers_stats?.compliance_percentage || 0 }}%</div>
         </div>
       </div>
+    </div>
+
+    <!-- Interactive Assessment Group Cards (Pemisah per Kelompok Nama Ujian) -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <!-- 1. Semua Paket -->
+      <button
+        type="button"
+        @click="setExamTypeTab('all')"
+        class="p-4 rounded-2xl border text-left transition relative overflow-hidden group shadow-2xs cursor-pointer"
+        :class="activeExamTypeTab === 'all'
+          ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-emerald-500 shadow-md'
+          : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider" :class="activeExamTypeTab === 'all' ? 'text-slate-300' : 'text-slate-500'">Semua Paket</span>
+          <div class="p-2 rounded-xl" :class="activeExamTypeTab === 'all' ? 'bg-white/10 text-emerald-400' : 'bg-slate-100 text-slate-600'">
+            <Layers class="w-4 h-4" />
+          </div>
+        </div>
+        <div class="text-2xl sm:text-3xl font-black font-lexend">{{ examTypeCounts.all }}</div>
+        <div class="text-[11px] mt-1" :class="activeExamTypeTab === 'all' ? 'text-slate-300' : 'text-slate-400'">Total Seluruh Paket Soal</div>
+      </button>
+
+      <!-- 2. Kelompok ASTS -->
+      <button
+        type="button"
+        @click="setExamTypeTab('sts')"
+        class="p-4 rounded-2xl border text-left transition relative overflow-hidden group shadow-2xs cursor-pointer"
+        :class="activeExamTypeTab === 'sts'
+          ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-300 shadow-md'
+          : 'bg-white hover:bg-indigo-50/30 text-slate-800 border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider" :class="activeExamTypeTab === 'sts' ? 'text-indigo-100' : 'text-indigo-600'">Kelompok ASTS</span>
+          <div class="p-2 rounded-xl" :class="activeExamTypeTab === 'sts' ? 'bg-white/10 text-white' : 'bg-indigo-50 text-indigo-600'">
+            <BookOpen class="w-4 h-4" />
+          </div>
+        </div>
+        <div class="text-2xl sm:text-3xl font-black font-lexend">{{ examTypeCounts.sts }}</div>
+        <div class="text-[11px] mt-1" :class="activeExamTypeTab === 'sts' ? 'text-indigo-100' : 'text-slate-400'">Sumatif Tengah Semester</div>
+      </button>
+
+      <!-- 3. Kelompok ASAS -->
+      <button
+        type="button"
+        @click="setExamTypeTab('sas')"
+        class="p-4 rounded-2xl border text-left transition relative overflow-hidden group shadow-2xs cursor-pointer"
+        :class="activeExamTypeTab === 'sas'
+          ? 'bg-purple-600 text-white border-purple-600 ring-2 ring-purple-300 shadow-md'
+          : 'bg-white hover:bg-purple-50/30 text-slate-800 border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider" :class="activeExamTypeTab === 'sas' ? 'text-purple-100' : 'text-purple-600'">Kelompok ASAS</span>
+          <div class="p-2 rounded-xl" :class="activeExamTypeTab === 'sas' ? 'bg-white/10 text-white' : 'bg-purple-50 text-purple-600'">
+            <Award class="w-4 h-4" />
+          </div>
+        </div>
+        <div class="text-2xl sm:text-3xl font-black font-lexend">{{ examTypeCounts.sas }}</div>
+        <div class="text-[11px] mt-1" :class="activeExamTypeTab === 'sas' ? 'text-purple-100' : 'text-slate-400'">Sumatif Akhir Semester</div>
+      </button>
+
+      <!-- 4. Formatif / Lainnya -->
+      <button
+        type="button"
+        @click="setExamTypeTab('other')"
+        class="p-4 rounded-2xl border text-left transition relative overflow-hidden group shadow-2xs cursor-pointer"
+        :class="activeExamTypeTab === 'other'
+          ? 'bg-teal-600 text-white border-teal-600 ring-2 ring-teal-300 shadow-md'
+          : 'bg-white hover:bg-teal-50/30 text-slate-800 border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider" :class="activeExamTypeTab === 'other' ? 'text-teal-100' : 'text-teal-600'">Formatif / Lainnya</span>
+          <div class="p-2 rounded-xl" :class="activeExamTypeTab === 'other' ? 'bg-white/10 text-white' : 'bg-teal-50 text-teal-600'">
+            <Calendar class="w-4 h-4" />
+          </div>
+        </div>
+        <div class="text-2xl sm:text-3xl font-black font-lexend">{{ examTypeCounts.other }}</div>
+        <div class="text-[11px] mt-1" :class="activeExamTypeTab === 'other' ? 'text-teal-100' : 'text-slate-400'">Formatif, AM & Lainnya</div>
+      </button>
     </div>
 
     <!-- Filter & Action Controls -->
@@ -104,7 +189,7 @@
         </select>
 
         <!-- Filter Jenis Ujian -->
-        <select v-model="filterType" class="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600">
+        <select v-model="filterType" @change="onFilterTypeChange" class="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600">
           <option value="">Semua Jenis Ujian</option>
           <option value="uh">Penilaian Harian (UH)</option>
           <option value="sts">Asesmen Sumatif Tengah Semester (ASTS)</option>
@@ -163,12 +248,21 @@
     </div>
 
     <!-- Data Counter & Information Bar -->
-    <div v-if="!loading && filteredExams.length > 0" class="flex items-center justify-between text-xs text-slate-500 font-medium px-1">
-      <div class="flex items-center gap-2">
+    <div v-if="!loading && filteredExams.length > 0" class="flex items-center justify-between text-xs text-slate-500 font-medium px-1 flex-wrap gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
         <span class="font-bold text-slate-800">{{ viewMode === 'subject-grid' ? groupedBySubject.length : filteredExams.length }}</span>
         <span>{{ viewMode === 'subject-grid' ? 'Mata Pelajaran Ditemukan' : 'Paket Ujian Ditemukan' }}</span>
         <span class="text-slate-400">
           ({{ filteredExams.length }} total paket ujian)
+        </span>
+        <span
+          v-if="activeExamTypeTab !== 'all'"
+          class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border"
+          :class="activeExamTypeTab === 'sts'
+            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+            : (activeExamTypeTab === 'sas' ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-teal-50 text-teal-700 border-teal-200')"
+        >
+          {{ activeGroupLabel }}
         </span>
       </div>
       <div class="text-[11px] text-slate-400 font-mono hidden sm:block">
@@ -1074,7 +1168,8 @@ import {
   List,
   User,
   GraduationCap,
-  ArrowRight
+  ArrowRight,
+  Calendar
 } from 'lucide-vue-next';
 
 const toast = useToast();
@@ -1086,6 +1181,7 @@ const classes = ref([]);
 const subjects = ref([]);
 
 const viewMode = ref('subject-grid'); // 'subject-grid' (Grid Mapel & Guru) | 'grid' (Kartu Paket) | 'table' (Tabel Master)
+const activeExamTypeTab = ref('all'); // 'all' | 'sts' | 'sas' | 'other'
 
 const filterClass = ref('');
 const filterSubject = ref('');
@@ -1171,10 +1267,60 @@ async function fetchSummary() {
   }
 }
 
-const filteredExams = computed(() => {
+function matchesExamGroup(exam, groupTab) {
+  if (groupTab === 'all') return true;
+  const t = String(exam?.exam_type || '').toLowerCase();
+  if (groupTab === 'sts') return t === 'sts' || t === 'asts';
+  if (groupTab === 'sas') return t === 'sas' || t === 'asas';
+  if (groupTab === 'other') return !['sts', 'asts', 'sas', 'asas'].includes(t);
+  return true;
+}
+
+function setExamTypeTab(tab) {
+  activeExamTypeTab.value = tab;
+  filterType.value = '';
+}
+
+function onFilterTypeChange() {
+  const t = String(filterType.value || '').toLowerCase();
+  if (!t) return;
+  if (t === 'sts' || t === 'asts') {
+    activeExamTypeTab.value = 'sts';
+  } else if (t === 'sas' || t === 'asas') {
+    activeExamTypeTab.value = 'sas';
+  } else {
+    activeExamTypeTab.value = 'other';
+  }
+}
+
+const activeGroupLabel = computed(() => {
+  if (activeExamTypeTab.value === 'sts') return 'Kelompok ASTS';
+  if (activeExamTypeTab.value === 'sas') return 'Kelompok ASAS';
+  if (activeExamTypeTab.value === 'other') return 'Formatif / Lainnya';
+  return 'Semua Paket';
+});
+
+const baseScopedExams = computed(() => {
   return exams.value.filter(e => {
-    if (filterClass.value && e.class_room_id !== filterClass.value) return false;
-    if (filterSubject.value && e.subject_id !== filterSubject.value) return false;
+    if (filterClass.value !== '' && String(e.class_room_id) !== String(filterClass.value)) return false;
+    if (filterSubject.value !== '' && String(e.subject_id) !== String(filterSubject.value)) return false;
+    return true;
+  });
+});
+
+const examTypeCounts = computed(() => {
+  const counts = { all: baseScopedExams.value.length, sts: 0, sas: 0, other: 0 };
+  baseScopedExams.value.forEach(e => {
+    if (matchesExamGroup(e, 'sts')) counts.sts += 1;
+    else if (matchesExamGroup(e, 'sas')) counts.sas += 1;
+    else counts.other += 1;
+  });
+  return counts;
+});
+
+const filteredExams = computed(() => {
+  return baseScopedExams.value.filter(e => {
+    if (!matchesExamGroup(e, activeExamTypeTab.value)) return false;
     if (filterType.value && e.exam_type !== filterType.value) return false;
     if (searchQuery.value) {
       const q = searchQuery.value.toLowerCase();
@@ -1186,6 +1332,46 @@ const filteredExams = computed(() => {
     }
     return true;
   });
+});
+
+const overviewStats = computed(() => {
+  const hasScopedFilter =
+    activeExamTypeTab.value !== 'all' ||
+    filterClass.value !== '' ||
+    filterSubject.value !== '' ||
+    filterType.value !== '' ||
+    searchQuery.value.trim() !== '';
+
+  if (!hasScopedFilter && summary.value) {
+    return {
+      totalExams: summary.value.total_exams || 0,
+      avgScore: summary.value.avg_score || '0.00',
+      passRate: summary.value.pass_rate || 0
+    };
+  }
+
+  let totalSubs = 0;
+  let totalPassed = 0;
+  let scoreSum = 0;
+  let scoredCount = 0;
+
+  filteredExams.value.forEach(exam => {
+    const subs = Number(exam.submissions_count) || 0;
+    const passed = Number(exam.passed_count) || 0;
+    const avg = parseFloat(exam.avg_score) || 0;
+    totalSubs += subs;
+    totalPassed += passed;
+    if (subs > 0 && avg > 0) {
+      scoreSum += avg;
+      scoredCount += 1;
+    }
+  });
+
+  return {
+    totalExams: filteredExams.value.length,
+    avgScore: scoredCount > 0 ? (scoreSum / scoredCount).toFixed(2) : '0.00',
+    passRate: totalSubs > 0 ? Math.round((totalPassed / totalSubs) * 100) : 0
+  };
 });
 
 // State & helpers untuk Accordion Mata Pelajaran (Opsi A)
