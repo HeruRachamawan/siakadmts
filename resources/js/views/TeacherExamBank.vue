@@ -1134,7 +1134,7 @@
                 </div>
                 <div v-if="blk.items[0]?.options?.stimulus" class="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200 text-xs text-slate-800 leading-relaxed">
                   <span class="text-[10px] font-bold uppercase tracking-wide text-amber-800 block mb-0.5">📖 Wacana / Bacaan Pengantar Tabel:</span>
-                  <div v-html="blk.items[0].options.stimulus"></div>
+                  <div v-html="formatExamMathHtml(blk.items[0].options.stimulus)"></div>
                 </div>
                 <div class="overflow-x-auto">
                   <table class="w-full text-xs border-collapse">
@@ -1151,7 +1151,7 @@
                       <tr v-for="mq in blk.items" :key="'pm-' + mq.question_number" class="hover:bg-slate-50/70">
                         <td class="px-3 py-2 text-center font-bold text-slate-800 border-r border-slate-100 align-top">{{ mq.question_number }}.</td>
                         <td class="px-3 py-2 text-slate-800 border-r border-slate-100 align-top">
-                          <div v-html="mq.question_text || '-'"></div>
+                          <div v-html="formatExamMathHtml(mq.question_text || '-')"></div>
                         </td>
                         <td class="px-3 py-2 text-center border-r border-slate-100 align-middle">
                           <input
@@ -1163,7 +1163,7 @@
                         </td>
                         <td class="px-3 py-2 text-slate-700 border-r border-slate-100 align-top">
                           <span class="font-bold text-slate-900">{{ mq.options?.key || mq.correct_answer || 'A' }}.</span>
-                          {{ mq.options?.right_text || '-' }}
+                          <span v-html="formatExamMathHtml(mq.options?.right_text || '-', { plainText: true })"></span>
                         </td>
                         <td class="px-2 py-2 text-center align-middle">
                           <button
@@ -1206,7 +1206,7 @@
                   </div>
                 </div>
                 <div v-if="blk.q.question_text" class="px-4 py-2 bg-slate-50/70 border-b border-slate-100 text-xs text-slate-800">
-                  <div v-html="blk.q.question_text"></div>
+                  <div v-html="formatExamMathHtml(blk.q.question_text)"></div>
                 </div>
                 <div class="overflow-x-auto">
                   <table class="w-full text-xs border-collapse">
@@ -1221,7 +1221,7 @@
                     <tbody class="divide-y divide-slate-100">
                       <tr v-for="(pair, pIdx) in (blk.q.options?.pairs || [])" :key="'pmx-' + blk.q.question_number + '-' + pIdx" class="hover:bg-slate-50/70">
                         <td class="px-3 py-2 text-center font-bold text-slate-700 border-r border-slate-100">{{ pIdx + 1 }}.</td>
-                        <td class="px-3 py-2 text-slate-800 border-r border-slate-100">{{ pair.left || '-' }}</td>
+                        <td class="px-3 py-2 text-slate-800 border-r border-slate-100" v-html="formatExamMathHtml(pair.left || '-', { plainText: true })"></td>
                         <td class="px-3 py-2 text-center border-r border-slate-100">
                           <select
                             v-model="pair.key"
@@ -1239,7 +1239,7 @@
                         </td>
                         <td class="px-3 py-2 text-slate-700">
                           <span class="font-bold text-slate-900">{{ String.fromCharCode(65 + pIdx) }}.</span>
-                          {{ pair.right || '-' }}
+                          <span v-html="formatExamMathHtml(pair.right || '-', { plainText: true })"></span>
                         </td>
                       </tr>
                     </tbody>
@@ -1257,7 +1257,7 @@
                 </div>
                 <div v-if="blk.items[0]?.options?.stimulus" class="px-4 py-2.5 bg-amber-50/70 border-b border-amber-200 text-xs text-slate-800 leading-relaxed">
                   <span class="text-[10px] font-bold uppercase tracking-wide text-amber-800 block mb-0.5">📖 Petunjuk / Pengantar Tabel:</span>
-                  <div v-html="blk.items[0].options.stimulus"></div>
+                  <div v-html="formatExamMathHtml(blk.items[0].options.stimulus)"></div>
                 </div>
                 <div class="overflow-x-auto">
                   <table class="w-full text-xs border-collapse">
@@ -1280,7 +1280,7 @@
                       <tr v-for="tq in blk.items" :key="'ptf-' + tq.question_number" class="hover:bg-slate-50/70">
                         <td class="px-3 py-2 text-center font-bold text-slate-800 border-r border-slate-100 align-top">{{ tq.question_number }}.</td>
                         <td class="px-3 py-2 text-slate-800 border-r border-slate-100 align-top space-y-1.5">
-                          <div v-html="tq.question_text || '-'"></div>
+                          <div v-html="formatExamMathHtml(tq.question_text || '-')"></div>
                           <div v-if="tq.question_image" class="flex items-center gap-2 pt-1 flex-wrap">
                             <img
                               :src="getStorageUrl(tq.question_image)"
@@ -1446,7 +1446,7 @@
                       alt="Gambar soal"
                     />
                   </div>
-                  <div class="flex-1 min-w-0 text-slate-800 leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_table]:text-[11px] [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1" v-html="blk.q.question_text || '<i>(Soal gambar / teks kosong)</i>'"></div>
+                  <div class="flex-1 min-w-0 text-slate-800 leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_table]:text-[11px] [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:border-slate-300 [&_td]:px-2 [&_td]:py-1" v-html="blk.q.question_text ? formatExamMathHtml(blk.q.question_text) : '<i>(Soal gambar / teks kosong)</i>'"></div>
                   <div v-if="blk.q.question_image && blk.q.image_position === 'right'" class="shrink-0 max-w-[40%]">
                     <img
                       :src="getStorageUrl(blk.q.question_image)"
@@ -1542,7 +1542,7 @@
                     >
                       <span class="leading-snug">
                         <strong :class="isPreviewOptionSelected(blk.q, String(key)) ? 'text-emerald-700' : 'text-slate-800'">{{ key }}.</strong>
-                        {{ val || '-' }}
+                        <span v-html="formatExamMathHtml(val || '-', { plainText: true })"></span>
                       </span>
                       <span
                         v-if="isPreviewOptionSelected(blk.q, String(key))"
@@ -3290,6 +3290,13 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import api, { getImageUrl } from '../api';
 import QuestionRichEditor from '../components/QuestionRichEditor.vue';
+import {
+  SUPERSCRIPT_MAP as MATH_SUP_MAP,
+  SUBSCRIPT_MAP as MATH_SUB_MAP,
+  toScriptChars,
+  normalizeMathShorthandText,
+  formatExamMathHtml,
+} from '../utils/mathFormat';
 import { useConfirm } from '../composables/useConfirm';
 import { useToast } from '../composables/useToast';
 
@@ -6243,29 +6250,20 @@ const handleBulkPaste = (event) => {
     return;
   }
 
-  if (!html || !/<(?:table|img)[\s>]|msEquation/i.test(html)) return;
+  if (!html || !/<(?:table|img|sup|sub)[\s>]|msEquation|m:oMath/i.test(html)) {
+    if (plainText && /(?:\^\{[^{}\s]{1,12}\}|[\p{L}\d)]\^-?\d{1,3}\b|(?<![a-zA-Z])sqrt\()/iu.test(plainText)) {
+      const normalizedPlain = normalizeMathShorthandText(plainText);
+      if (normalizedPlain !== plainText) {
+        event.preventDefault();
+        insertTextAtCursor(el, normalizedPlain);
+      }
+    }
+    return;
+  }
 
   try {
-    const SUP_MAP = {
-      '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
-      '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
-      '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ', 'o': 'ᵒ',
-    };
-    const SUB_MAP = {
-      '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
-      '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
-      '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
-    };
-    const toScriptChars = (str, map) => {
-      const cleaned = String(str || '').trim();
-      if (!cleaned) return '';
-      let out = '';
-      for (const ch of cleaned) {
-        if (!map[ch]) return null;
-        out += map[ch];
-      }
-      return out;
-    };
+    const SUP_MAP = MATH_SUP_MAP;
+    const SUB_MAP = MATH_SUB_MAP;
     const wrapCompound = (txt) => {
       const t = String(txt || '').trim();
       if (!t) return '';
@@ -6275,23 +6273,7 @@ const handleBulkPaste = (event) => {
     const childByLocal = (el, name) => Array.from(el?.children || []).find((c) => localTag(c) === name) || null;
     const childrenByLocal = (el, name) => Array.from(el?.children || []).filter((c) => localTag(c) === name);
 
-    const normalizeMathShorthand = (str) => {
-      let s = String(str || '');
-      if (!s || (!s.includes('^') && !/sqrt/i.test(s))) return s;
-      s = s.replace(/\^\{([^{}\s]{1,12})\}/g, (full, inner) => {
-        const u = toScriptChars(inner, SUP_MAP);
-        return u !== null ? u : full;
-      });
-      s = s.replace(/(?<=[\p{L}\d)])\^(-?\d{1,3})\b/gu, (full, inner) => {
-        const u = toScriptChars(inner, SUP_MAP);
-        return u !== null ? u : full;
-      });
-      s = s.replace(/(?<![a-zA-Z])sqrt\(\s*([^()<>]+?)\s*\)/gi, (_, inner) => {
-        const t = String(inner || '').trim();
-        return t.length > 1 && /[\s+\-*\/×÷:=]/.test(t) ? `√(${t})` : `√${t}`;
-      });
-      return s;
-    };
+    const normalizeMathShorthand = normalizeMathShorthandText;
     const ommlNodeToText = (node) => {
       if (!node || node.nodeType !== Node.ELEMENT_NODE) return '';
       const tag = localTag(node);
@@ -6391,6 +6373,7 @@ const handleBulkPaste = (event) => {
     const convertOmmlXmlFragmentToText = (xmlFragment) => {
       try {
         const sanitizedXml = String(xmlFragment || '')
+          .replace(/<\?xml:namespace[^>]*?\?>/gi, '')
           .replace(/&nbsp;/gi, '&#160;')
           .replace(/&times;/gi, '×')
           .replace(/&divide;/gi, '÷')
@@ -6430,7 +6413,8 @@ const handleBulkPaste = (event) => {
     const doc = parser.parseFromString(htmlWithConvertedEquations, 'text/html');
     const tables = doc.querySelectorAll('table');
     const imgs = doc.querySelectorAll('img');
-    if (!tables.length && !imgs.length && !hadConvertedWordEquations) return;
+    const scriptsOrMath = doc.querySelectorAll('sup, sub');
+    if (!tables.length && !imgs.length && !scriptsOrMath.length && !hadConvertedWordEquations) return;
 
     event.preventDefault();
 

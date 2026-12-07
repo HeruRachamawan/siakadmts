@@ -259,3 +259,72 @@
         break-after: page;
     }
 }
+
+/* Shared inline math formatting for Exam Preview, Review, and Cards */
+.math-frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    line-height: 1.05;
+    margin: 0 2px;
+    font-family: 'Cambria Math', 'Times New Roman', Times, serif;
+    font-size: 0.92em;
+}
+.math-frac-num {
+    border-bottom: 1px solid currentColor;
+    padding: 0 3px 1px 3px;
+    text-align: center;
+    display: block;
+}
+.math-frac-den {
+    padding: 1px 3px 0 3px;
+    text-align: center;
+    display: block;
+}
+.math-vec {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    line-height: 1.05;
+    margin: 0 2px;
+    font-family: 'Cambria Math', 'Times New Roman', Times, serif;
+}
+.math-vec-paren {
+    font-size: 1.85em;
+    line-height: 0.88;
+    font-weight: 400;
+}
+.math-vec-col {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 2px;
+    font-size: 0.88em;
+    line-height: 1.08;
+}
+.math-sqrt {
+    display: inline-flex;
+    align-items: stretch;
+    vertical-align: baseline;
+    white-space: nowrap;
+}
+.math-sqrt-sign {
+    font-family: 'Cambria Math', 'Times New Roman', serif;
+    line-height: 1;
+    padding-right: 0.5px;
+    display: inline-flex;
+    align-items: center;
+}
+.math-sqrt-body {
+    border-top: 1px solid currentColor;
+    padding: 1.5px 2px 0 1px;
+    margin-top: 0.08em;
+    line-height: 1.1;
+    display: inline-block;
+}
+.math-sqrt-body sup {
+    font-size: 0.72em;
+    line-height: 0;
+    vertical-align: 0.32em;
+}

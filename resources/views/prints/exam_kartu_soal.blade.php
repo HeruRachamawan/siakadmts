@@ -96,6 +96,31 @@
             font-size: 0.86em;
             line-height: 1.05;
         }
+        .math-sqrt {
+            display: inline-flex;
+            align-items: stretch;
+            vertical-align: baseline;
+            white-space: nowrap;
+        }
+        .math-sqrt-sign {
+            font-family: 'Cambria Math', 'Times New Roman', Times, serif !important;
+            line-height: 1;
+            padding-right: 0.5px;
+            display: inline-flex;
+            align-items: center;
+        }
+        .math-sqrt-body {
+            border-top: 1px solid #000;
+            padding: 1.5px 2px 0 1px;
+            margin-top: 0.08em;
+            line-height: 1.08;
+            display: inline-block;
+        }
+        .math-sqrt-body sup {
+            font-size: 0.72em;
+            line-height: 0;
+            vertical-align: 0.32em;
+        }
         .q-key-img,
         .rumusan-box img {
             display: block;

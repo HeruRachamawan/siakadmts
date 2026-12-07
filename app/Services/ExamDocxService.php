@@ -375,7 +375,7 @@ class ExamDocxService
                     $flushBufferedTable($pendingPipeRows, ' | ');
                     $rowCells = [];
                     foreach ($rawTabCells as $cellStr) {
-                        $tok = $this->extractPastedImageTokens(trim($cellStr));
+                        $tok = $this->extractPastedImageTokens(self::normalizeMathShorthandText(trim($cellStr)));
                         $cText = $tok['text'];
                         $rowCells[] = [
                             'text' => $cText,
@@ -3021,6 +3021,12 @@ class ExamDocxService
                     $p .= $part['plain'];
                     $h .= $part['html'];
                 }
+                $p = self::normalizeMathShorthandText($p);
+                if ($h !== '' && (str_contains($h, '^') || stripos($h, 'sqrt') !== false)) {
+                    $h = (string) preg_replace_callback('/(<[^>]+>)|([^<]+)/u', function ($m) {
+                        return $m[1] !== '' ? $m[1] : self::normalizeMathShorthandText($m[2]);
+                    }, $h);
+                }
                 return ['plain' => $p, 'html' => $h];
             }
             if ($tag === 'f') {
@@ -3441,8 +3447,11 @@ class ExamDocxService
         if ($html === '') {
             return e($fallbackPlain);
         }
-        // Strip leading "1. " or "<b>1. </b>" cleanly while keeping inner formatting
-        $stripped = preg_replace('/^(\s*(?:<(?:b|strong|span)[^>]*>\s*)*)(?:soal\s*no\.?\s*|no\.?\s*)?\d{1,3}\s*[\.\)]\s*(?:<\/(?:b|strong|span)>\s*)*/iu', '$1', $html, 1);
+        // Strip leading "<b>1. </b>" (paired wrapper) first so no orphan opening <b> leaks into question text
+        $stripped = preg_replace('/^(\s*)<(b|strong|span)(?:\s[^>]*)?>\s*(?:soal\s*no\.?\s*|no\.?\s*)?\d{1,3}\s*[\.\)]\s*<\/\2>\s*/iu', '$1', $html, 1);
+        if ($stripped === $html) {
+            $stripped = preg_replace('/^(\s*(?:<(?:b|strong|span)[^>]*>\s*)*)(?:soal\s*no\.?\s*|no\.?\s*)?\d{1,3}\s*[\.\)]\s*/iu', '$1', $html, 1);
+        }
         return trim($stripped) !== '' ? trim($stripped) : e($fallbackPlain);
     }
 
@@ -4096,11 +4105,7 @@ class ExamDocxService
                 (string) $seg
             );
 
-            // 3. Render Unicode superscript/subscript runs uniformly using Times New Roman <sup>/<sub>
-            $seg = preg_replace_callback('/([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱᵒ]+)/u', fn($m) => '<sup>' . strtr($m[1], $supBackMap) . '</sup>', (string) $seg);
-            $seg = preg_replace_callback('/([₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎]+)/u', fn($m) => '<sub>' . strtr($m[1], $subBackMap) . '</sub>', (string) $seg);
-
-            // 4. Render [IMG:exam-questions/...] markers (e.g. embedded key diagrams) cleanly as images
+            // 3. Render [IMG:exam-questions/...] markers (e.g. embedded key diagrams) cleanly as images
             $seg = preg_replace_callback(
                 '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
                 function ($m) {
@@ -4113,7 +4118,37 @@ class ExamDocxService
             $parts[$idx] = $seg;
         }
 
-        return implode('', $parts);
+        $formatted = implode('', $parts);
+
+        // 4. Render square/cube roots with vinculum top bar (skipping HTML tags and standalone checkmark (√))
+        $inlineTagInner = '(?:<\/?(?:sup|sub|b|i|u|strong|em)>|[^()<>])+';
+        $formatted = (string) preg_replace_callback(
+            '/<[^>]+>(*SKIP)(*FAIL)|√(?:\(((?:' . $inlineTagInner . '|\((?:' . $inlineTagInner . ')+\))+)\)|([\p{L}\d]+(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]|<sup>[^<>]+<\/sup>)*))/iu',
+            function ($m) {
+                $body = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : trim((string) ($m[2] ?? ''));
+                if ($body === '') {
+                    return $m[0];
+                }
+                return '<span class="math-sqrt"><span class="math-sqrt-sign">√</span><span class="math-sqrt-body">' . $body . '</span></span>';
+            },
+            $formatted
+        );
+
+        // 5. Render Unicode superscript/subscript runs outside HTML tags uniformly using <sup>/<sub>
+        $formattedParts = preg_split('/(<[^>]+>)/u', $formatted, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if (is_array($formattedParts)) {
+            foreach ($formattedParts as $idx => $part) {
+                if ($idx % 2 === 1 || $part === '') {
+                    continue;
+                }
+                $part = (string) preg_replace_callback('/([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱᵒ]+)/u', fn($m) => '<sup>' . strtr($m[1], $supBackMap) . '</sup>', $part);
+                $part = (string) preg_replace_callback('/([₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎]+)/u', fn($m) => '<sub>' . strtr($m[1], $subBackMap) . '</sub>', $part);
+                $formattedParts[$idx] = $part;
+            }
+            $formatted = implode('', $formattedParts);
+        }
+
+        return $formatted;
     }
 
     /**

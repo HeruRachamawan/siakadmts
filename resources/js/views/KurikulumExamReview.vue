@@ -306,7 +306,7 @@
               <!-- Question text -->
               <div
                 class="text-sm text-slate-800 leading-relaxed font-serif break-words"
-                v-html="activePackage.questions[selectedQuestionIndex].question_text || 'Teks soal kosong.'"
+                v-html="activePackage.questions[selectedQuestionIndex].question_text ? formatExamMathHtml(activePackage.questions[selectedQuestionIndex].question_text) : 'Teks soal kosong.'"
               ></div>
 
               <!-- Question image if any -->
@@ -322,7 +322,7 @@
                   class="p-2 rounded-lg text-xs border"
                   :class="isKeySelected(activePackage.questions[selectedQuestionIndex].correct_answer, key) ? 'bg-indigo-50 border-indigo-300 font-bold text-indigo-800' : 'bg-slate-50 border-slate-200 text-slate-700'"
                 >
-                  <span class="font-bold mr-1">{{ key }}.</span> {{ val }}
+                  <span class="font-bold mr-1">{{ key }}.</span> <span v-html="formatExamMathHtml(val || '-', { plainText: true })"></span>
                   <span v-if="isKeySelected(activePackage.questions[selectedQuestionIndex].correct_answer, key)" class="text-[10px] text-indigo-600 ml-1">✓ (Kunci)</span>
                 </div>
               </div>
@@ -335,7 +335,7 @@
                     :key="sIdx"
                     class="flex items-center justify-between p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
                   >
-                    <span>{{ sIdx + 1 }}. {{ st.text }}</span>
+                    <span>{{ sIdx + 1 }}. <span v-html="formatExamMathHtml(st.text || '-', { plainText: true })"></span></span>
                     <span class="px-2 py-0.5 rounded font-bold text-white text-[10px]" :class="st.answer === 'B' ? 'bg-emerald-600' : 'bg-rose-600'">
                       {{ st.answer === 'B' ? 'Benar' : 'Salah' }}
                     </span>
@@ -360,9 +360,9 @@
                     :key="pIdx"
                     class="flex items-center justify-between p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
                   >
-                    <span>{{ pIdx + 1 }}. {{ pair.left }}</span>
+                    <span>{{ pIdx + 1 }}. <span v-html="formatExamMathHtml(pair.left || '-', { plainText: true })"></span></span>
                     <span class="font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                      Pasangan {{ pair.key }}: {{ pair.right }}
+                      Pasangan {{ pair.key }}: <span v-html="formatExamMathHtml(pair.right || '-', { plainText: true })"></span>
                     </span>
                   </div>
                 </div>
@@ -374,7 +374,7 @@
                     </span>
                   </div>
                   <div v-if="activePackage.questions[selectedQuestionIndex].options?.right_text" class="text-slate-700 text-xs italic">
-                    Teks Pasangan: "{{ activePackage.questions[selectedQuestionIndex].options.right_text }}"
+                    Teks Pasangan: "<span v-html="formatExamMathHtml(activePackage.questions[selectedQuestionIndex].options.right_text, { plainText: true })"></span>"
                   </div>
                 </div>
               </div>
@@ -382,7 +382,7 @@
               <!-- Short Answer or Essay -->
               <div v-else-if="activePackage.questions[selectedQuestionIndex].correct_answer" class="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs">
                 <span class="font-bold text-emerald-800">Kunci / Pedoman Penskoran:</span>
-                <p class="mt-1 text-slate-800 whitespace-pre-line">{{ activePackage.questions[selectedQuestionIndex].correct_answer }}</p>
+                <div class="mt-1 text-slate-800 leading-relaxed" v-html="formatExamMathHtml(activePackage.questions[selectedQuestionIndex].correct_answer, { plainText: true, resolveImageUrl: getImageUrl })"></div>
               </div>
 
               <!-- Kisi-kisi preview -->
@@ -530,6 +530,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue';
 import api, { getImageUrl } from '../api';
+import { formatExamMathHtml } from '../utils/mathFormat';
 import {
   ClipboardCheck,
   RotateCw,
