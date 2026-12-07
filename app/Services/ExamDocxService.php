@@ -4081,58 +4081,68 @@ class ExamDocxService
             $seg = self::normalizeMathShorthandText($part);
 
             // 1. Stacked column vectors like translation vector (4; 3)
-            $seg = preg_replace_callback(
-                '/\(\s*(-?\d{1,4})\s*;\s*(-?\d{1,4})\s*\)/u',
-                fn($m) => '<span class="math-vec"><span class="math-vec-paren">(</span><span class="math-vec-col"><span>' . $m[1] . '</span><span>' . $m[2] . '</span></span><span class="math-vec-paren">)</span></span>',
-                $seg
-            );
+            if (str_contains($seg, ';')) {
+                $seg = preg_replace_callback(
+                    '/\(\s*(-?\d{1,4})\s*;\s*(-?\d{1,4})\s*\)/u',
+                    fn($m) => '<span class="math-vec"><span class="math-vec-paren">(</span><span class="math-vec-col"><span>' . $m[1] . '</span><span>' . $m[2] . '</span></span><span class="math-vec-paren">)</span></span>',
+                    $seg
+                );
+            }
 
-            // 2. Stacked math fractions (supports nested parens, powers, roots, while skipping dates/years/URLs/prose slashes)
-            $mathSide = '(?:(?:\((?:[^()<>]+|\([^()<>]+\))+\))|(?:[\p{L}\d]*(?:√(?:\([^()<>]+\)|[\p{L}\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*)|[\p{L}\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*)|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+))';
-            $seg = preg_replace_callback(
-                '/(?<![\p{L}\d\/.,°])(?<!No\.\s)(?<!no\.\s)(?<!Hal\.\s)(?<!TP\s)(?<!Kelas\s)(' . $mathSide . ')\s*\/\s*(' . $mathSide . ')(?![\p{L}\d\/.])/u',
-                function ($m) use ($stripRedundantOuterParen) {
-                    $num = trim($m[1]);
-                    $den = trim($m[2]);
-                    if (!preg_match('/\d|√|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/u', $num . $den)) {
-                        return $m[0];
-                    }
-                    if (ctype_digit($num) && ctype_digit($den) && intval($num) >= 1900 && intval($den) >= 1900) {
-                        return $m[0];
-                    }
-                    return '<span class="math-frac"><span class="math-frac-num">' . $stripRedundantOuterParen($num) . '</span><span class="math-frac-den">' . $stripRedundantOuterParen($den) . '</span></span>';
-                },
-                (string) $seg
-            );
+            // 2. Stacked math fractions (linear-time disjoint patterns, supports nested parens/powers/roots)
+            if (str_contains((string) $seg, '/')) {
+                $parenGroup = '\([^()<>]*(?:\([^()<>]*\)[^()<>]*)*\)';
+                $mathSide = '(?:' . $parenGroup . '|[\p{L}\d]*√(?:\([^()<>]*\)|[\p{L}\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*)|[\p{L}\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)';
+                $seg = preg_replace_callback(
+                    '/(?<![\p{L}\d\/.,°])(?<!No\.\s)(?<!no\.\s)(?<!Hal\.\s)(?<!TP\s)(?<!Kelas\s)(' . $mathSide . ')\s*\/\s*(' . $mathSide . ')(?![\p{L}\d\/.])/u',
+                    function ($m) use ($stripRedundantOuterParen) {
+                        $num = trim($m[1]);
+                        $den = trim($m[2]);
+                        if (!preg_match('/\d|√|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/u', $num . $den)) {
+                            return $m[0];
+                        }
+                        if (ctype_digit($num) && ctype_digit($den) && intval($num) >= 1900 && intval($den) >= 1900) {
+                            return $m[0];
+                        }
+                        return '<span class="math-frac"><span class="math-frac-num">' . $stripRedundantOuterParen($num) . '</span><span class="math-frac-den">' . $stripRedundantOuterParen($den) . '</span></span>';
+                    },
+                    (string) $seg
+                );
+            }
 
             // 3. Render [IMG:exam-questions/...] markers (e.g. embedded key diagrams) cleanly as images
-            $seg = preg_replace_callback(
-                '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
-                function ($m) {
-                    $url = \App\Models\ExamPackage::resolveQuestionImageUrl($m[1]);
-                    return $url ? ('<img src="' . e($url) . '" alt="Gambar Kunci" class="q-key-img">') : '';
-                },
-                (string) $seg
-            );
+            if (str_contains((string) $seg, '[IMG:')) {
+                $seg = preg_replace_callback(
+                    '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
+                    function ($m) {
+                        $url = \App\Models\ExamPackage::resolveQuestionImageUrl($m[1]);
+                        return $url ? ('<img src="' . e($url) . '" alt="Gambar Kunci" class="q-key-img">') : '';
+                    },
+                    (string) $seg
+                );
+            }
 
             $parts[$idx] = $seg;
         }
 
         $formatted = implode('', $parts);
 
-        // 4. Render square/cube roots with vinculum top bar (skipping HTML tags and standalone checkmark (√))
-        $inlineTagInner = '(?:<\/?(?:sup|sub|b|i|u|strong|em)>|[^()<>])+';
-        $formatted = (string) preg_replace_callback(
-            '/<[^>]+>(*SKIP)(*FAIL)|√(?:\(((?:' . $inlineTagInner . '|\((?:' . $inlineTagInner . ')+\))+)\)|([\p{L}\d]+(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]|<sup>[^<>]+<\/sup>)*))/iu',
-            function ($m) {
-                $body = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : trim((string) ($m[2] ?? ''));
-                if ($body === '') {
-                    return $m[0];
-                }
-                return '<span class="math-sqrt"><span class="math-sqrt-sign">√</span><span class="math-sqrt-body">' . $body . '</span></span>';
-            },
-            $formatted
-        );
+        // 4. Render square/cube roots with vinculum top bar (atomic/non-backtracking inline body, skips tags & standalone (√))
+        if (str_contains($formatted, '√')) {
+            $inlineAtom = '(?:[^()<>]|<\/?(?:sup|sub|b|i|u|strong|em)>)';
+            $sqrtParenBody = '(?:' . $inlineAtom . '|\(' . $inlineAtom . '*\))*+';
+            $formatted = (string) preg_replace_callback(
+                '/<[^>]+>(*SKIP)(*FAIL)|√(?:\((' . $sqrtParenBody . ')\)|([\p{L}\d]+(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]+|<sup>[^<>]*<\/sup>)*))/iu',
+                function ($m) {
+                    $body = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : trim((string) ($m[2] ?? ''));
+                    if ($body === '') {
+                        return $m[0];
+                    }
+                    return '<span class="math-sqrt"><span class="math-sqrt-sign">√</span><span class="math-sqrt-body">' . $body . '</span></span>';
+                },
+                $formatted
+            );
+        }
 
         // 5. Render Unicode superscript/subscript runs outside HTML tags uniformly using <sup>/<sub>
         $formattedParts = preg_split('/(<[^>]+>)/u', $formatted, -1, PREG_SPLIT_DELIM_CAPTURE);

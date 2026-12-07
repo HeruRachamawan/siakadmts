@@ -110,7 +110,9 @@ export function formatExamMathHtml(input, { plainText = false, resolveImageUrl =
     ? escapeHtml(raw).replace(/\r?\n/g, '<br />')
     : sanitizeAllowedHtml(raw);
 
-  const mathSide = '(?:(?:\\((?:[^()<>]+|\\([^()<>]+\\))+\\))|(?:[\\p{L}\\d]*(?:√(?:\\([^()<>]+\\)|[\\p{L}\\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*)|[\\p{L}\\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*)|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+))';
+  // Linear-time (ReDoS-free) patterns: every branch starts with a disjoint token (no nested quantifiers)
+  const parenGroup = '\\([^()<>]*(?:\\([^()<>]*\\)[^()<>]*)*\\)';
+  const mathSide = `(?:${parenGroup}|[\\p{L}\\d]*√(?:\\([^()<>]*\\)|[\\p{L}\\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*)|[\\p{L}\\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)`;
   const fracRegex = new RegExp(
     `(?<![\\p{L}\\d\\/.,°])(?<!No\\.\\s)(?<!no\\.\\s)(?<!Hal\\.\\s)(?<!TP\\s)(?<!Kelas\\s)(${mathSide})\\s*\\/\\s*(${mathSide})(?![\\p{L}\\d\\/.])`,
     'gu'
@@ -122,23 +124,27 @@ export function formatExamMathHtml(input, { plainText = false, resolveImageUrl =
     if (i % 2 === 1 || !parts[i]) continue;
     let seg = normalizeMathShorthandText(parts[i]);
 
-    seg = seg.replace(/\(\s*(-?\d{1,4})\s*;\s*(-?\d{1,4})\s*\)/g, (_, x, y) => (
-      `<span class="math-vec"><span class="math-vec-paren">(</span><span class="math-vec-col"><span>${x}</span><span>${y}</span></span><span class="math-vec-paren">)</span></span>`
-    ));
+    if (seg.includes(';')) {
+      seg = seg.replace(/\(\s*(-?\d{1,4})\s*;\s*(-?\d{1,4})\s*\)/g, (_, x, y) => (
+        `<span class="math-vec"><span class="math-vec-paren">(</span><span class="math-vec-col"><span>${x}</span><span>${y}</span></span><span class="math-vec-paren">)</span></span>`
+      ));
+    }
 
-    seg = seg.replace(fracRegex, (full, numRaw, denRaw) => {
-      const num = String(numRaw || '').trim();
-      const den = String(denRaw || '').trim();
-      if (!/[\d√⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/u.test(num + den)) {
-        return full;
-      }
-      if (/^\d+$/.test(num) && /^\d+$/.test(den) && Number(num) >= 1900 && Number(den) >= 1900) {
-        return full;
-      }
-      return `<span class="math-frac"><span class="math-frac-num">${stripRedundantOuterParen(num)}</span><span class="math-frac-den">${stripRedundantOuterParen(den)}</span></span>`;
-    });
+    if (seg.includes('/')) {
+      seg = seg.replace(fracRegex, (full, numRaw, denRaw) => {
+        const num = String(numRaw || '').trim();
+        const den = String(denRaw || '').trim();
+        if (!/[\d√⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/u.test(num + den)) {
+          return full;
+        }
+        if (/^\d+$/.test(num) && /^\d+$/.test(den) && Number(num) >= 1900 && Number(den) >= 1900) {
+          return full;
+        }
+        return `<span class="math-frac"><span class="math-frac-num">${stripRedundantOuterParen(num)}</span><span class="math-frac-den">${stripRedundantOuterParen(den)}</span></span>`;
+      });
+    }
 
-    if (typeof resolveImageUrl === 'function') {
+    if (typeof resolveImageUrl === 'function' && seg.includes('[IMG:')) {
       seg = seg.replace(/\[IMG:(exam-questions\/[A-Za-z0-9_\-.]+\.(?:png|jpe?g|gif|webp))\]/gi, (_, imgPath) => {
         const url = resolveImageUrl(imgPath);
         return url ? `<img src="${escapeHtml(url)}" alt="Gambar Kunci" class="max-h-32 my-1 rounded border border-slate-200 object-contain" />` : '';
@@ -150,18 +156,77 @@ export function formatExamMathHtml(input, { plainText = false, resolveImageUrl =
 
   let formatted = parts.join('');
 
-  // Pass 2: Wrap square/cube roots with vinculum top bar (skipping HTML tags and standalone checkmark (√))
-  const inlineTagInner = '(?:<\\/?(?:sup|sub|b|i|u|strong|em)>|[^()<>])+';
-  const sqrtRegex = new RegExp(
-    `(<[^>]+>)|√(?:\\(((?:${inlineTagInner}|\\((?:${inlineTagInner})+\\))+)\\)|([\\p{L}\\d]+(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]|<sup>[^<>]+<\\/sup>)*))`,
-    'giu'
-  );
-  formatted = formatted.replace(sqrtRegex, (full, tagMatch, parenBody, simpleBody) => {
-    if (tagMatch) return tagMatch;
-    const body = String(parenBody || simpleBody || '').trim();
-    if (!body) return full;
-    return `<span class="math-sqrt"><span class="math-sqrt-sign">√</span><span class="math-sqrt-body">${body}</span></span>`;
-  });
+  // Pass 2: Wrap square/cube roots with vinculum top bar using guaranteed O(n) single-pass scanner (skips tags & standalone (√))
+  if (formatted.includes('√')) {
+    const simpleSqrtTerm = /^[\p{L}\d]+(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]+|<sup>[^<>]*<\/sup>)*/u;
+    let res = '';
+    let idx = 0;
+    const len = formatted.length;
+    while (idx < len) {
+      const ch = formatted[idx];
+      if (ch === '<') {
+        const closeTag = formatted.indexOf('>', idx);
+        if (closeTag !== -1) {
+          res += formatted.slice(idx, closeTag + 1);
+          idx = closeTag + 1;
+          continue;
+        }
+      }
+      if (ch === '√') {
+        const after = formatted.slice(idx + 1);
+        if (after.startsWith('(')) {
+          let depth = 0;
+          let scan = idx + 1;
+          let matchedEnd = -1;
+          let invalidTag = false;
+          while (scan < len) {
+            const sc = formatted[scan];
+            if (sc === '<') {
+              const gt = formatted.indexOf('>', scan);
+              if (gt === -1) {
+                invalidTag = true;
+                break;
+              }
+              const tagStr = formatted.slice(scan, gt + 1);
+              if (!/^<\/?(?:sup|sub|b|i|u|strong|em)>$/i.test(tagStr)) {
+                invalidTag = true;
+                break;
+              }
+              scan = gt + 1;
+              continue;
+            }
+            if (sc === '(') depth++;
+            else if (sc === ')') {
+              depth--;
+              if (depth === 0) {
+                matchedEnd = scan;
+                break;
+              }
+            }
+            scan++;
+          }
+          if (!invalidTag && matchedEnd !== -1) {
+            const inner = formatted.slice(idx + 2, matchedEnd).trim();
+            if (inner) {
+              res += `<span class="math-sqrt"><span class="math-sqrt-sign">√</span><span class="math-sqrt-body">${inner}</span></span>`;
+              idx = matchedEnd + 1;
+              continue;
+            }
+          }
+        } else {
+          const m = simpleSqrtTerm.exec(after);
+          if (m && m[0]) {
+            res += `<span class="math-sqrt"><span class="math-sqrt-sign">√</span><span class="math-sqrt-body">${m[0]}</span></span>`;
+            idx += 1 + m[0].length;
+            continue;
+          }
+        }
+      }
+      res += ch;
+      idx++;
+    }
+    formatted = res;
+  }
 
   // Pass 3: Convert remaining Unicode superscript/subscript runs outside HTML tags to <sup>/<sub>
   const outParts = formatted.split(/(<[^>]+>)/g);
