@@ -683,8 +683,8 @@
                       <input
                         type="number"
                         v-model.number="createForm.custom_points[qt.key]"
-                        min="0.5"
-                        step="0.5"
+                        min="0.01"
+                        step="any"
                         max="100"
                         class="form-input w-14 py-1 text-center font-bold text-xs text-indigo-700"
                         @input="recalculateCustomDistribution"
@@ -757,7 +757,7 @@
               <div class="flex items-center gap-2">
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
                   min="0"
                   max="100"
                   v-model.number="createForm.pg_weight"
@@ -769,7 +769,7 @@
                 <span class="text-xs text-slate-400">:</span>
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
                   min="0"
                   max="100"
                   v-model.number="createForm.essay_weight"
@@ -1010,7 +1010,7 @@
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">KKM / KKTP</label>
-              <input type="number" step="0.01" v-model.number="editForm.kkm" min="0" max="100" class="form-input" />
+              <input type="number" step="any" v-model.number="editForm.kkm" min="0" max="100" class="form-input" />
             </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
@@ -1024,9 +1024,9 @@
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Bobot Objektif : Uraian (%)</label>
               <div class="flex items-center gap-2">
-                <input type="number" step="0.01" min="0" max="100" v-model.number="editForm.pg_weight" placeholder="Objektif" class="form-input text-center" />
+                <input type="number" step="any" min="0" max="100" v-model.number="editForm.pg_weight" placeholder="Objektif" class="form-input text-center" />
                 <span class="text-xs text-slate-400">:</span>
-                <input type="number" step="0.01" min="0" max="100" v-model.number="editForm.essay_weight" placeholder="Uraian" class="form-input text-center" />
+                <input type="number" step="any" min="0" max="100" v-model.number="editForm.essay_weight" placeholder="Uraian" class="form-input text-center" />
               </div>
               <span class="text-[10px] text-slate-400">Total proporsi persentase harus 100%</span>
             </div>
@@ -1409,8 +1409,8 @@
                       <span>Bobot:</span>
                       <input
                         type="number"
-                        step="0.5"
-                        min="0.1"
+                        step="any"
+                        min="0.01"
                         max="100"
                         v-model.number="blk.q.score_weight"
                         class="w-14 px-1.5 py-0.5 text-center text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-md focus:ring-1 focus:ring-emerald-400 focus:border-emerald-500"
@@ -2239,8 +2239,8 @@
                 <input
                   type="number"
                   v-model.number="activeQuestions[currentQuestionIndex].score_weight"
-                  step="0.5"
-                  min="0.5"
+                  step="any"
+                  min="0.01"
                   class="form-input w-16 sm:w-20 py-1 text-xs text-center font-bold bg-slate-50 border-slate-300 rounded-lg"
                 />
               </div>
@@ -3177,8 +3177,8 @@
                 <input
                   type="number"
                   v-model.number="batchForm.scoreWeight"
-                  step="0.5"
-                  min="0.5"
+                  step="any"
+                  min="0.01"
                   max="100"
                   required
                   class="form-input w-28 font-bold text-center text-xs"

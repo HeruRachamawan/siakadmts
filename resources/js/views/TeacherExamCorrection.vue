@@ -2174,8 +2174,8 @@
                       v-model.number="examForm[ct.pointField]"
                       @input="onPointOrCountChange"
                       type="number"
-                      min="0.5"
-                      step="0.5"
+                      min="0.01"
+                      step="any"
                       max="100"
                       class="w-full bg-slate-50 border border-slate-200 rounded-xl py-1 text-center text-xs font-black focus:ring-2 focus:ring-teal-400"
                       :class="ct.pointClass"
@@ -2373,7 +2373,7 @@
                 type="number"
                 min="0"
                 max="100"
-                step="0.01"
+                step="any"
                 required
                 :readonly="weightMode === 'auto'"
                 @input="onPgWeightInput"
@@ -2401,7 +2401,7 @@
                 type="number"
                 min="0"
                 max="100"
-                step="0.01"
+                step="any"
                 readonly
                 :class="weightMode === 'auto'
                   ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
