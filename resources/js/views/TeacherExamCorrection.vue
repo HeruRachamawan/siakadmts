@@ -902,7 +902,8 @@
                 <input
                   v-model.number="q.score_weight"
                   type="number"
-                  min="1"
+                  min="0.5"
+                  step="any"
                   placeholder="Skor"
                   class="w-full bg-white border border-amber-300 rounded-lg px-1.5 py-1 text-center text-xs font-bold text-amber-900 focus:ring-1 focus:ring-amber-400"
                 />
@@ -911,13 +912,30 @@
           </div>
         </div>
 
-        <!-- Save Keys Button -->
-        <div class="flex items-center justify-between pt-4 border-t border-slate-100">
-          <span class="text-xs text-slate-400 font-medium">Perubahan kunci jawaban akan otomatis menghitung ulang nilai seluruh siswa.</span>
+        <!-- Save Keys Button & Auto Weight Sync -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-mono font-bold border border-slate-200">
+                Poin Butir: {{ activeQuestionsPointSummary.objPoints }} Obj + {{ activeQuestionsPointSummary.essayPoints }} Uraian = {{ activeQuestionsPointSummary.totalPoints }} pt
+              </span>
+              <span class="text-[11px] font-semibold text-teal-700">
+                (Proporsi Poin: {{ activeQuestionsPointSummary.autoPgPct }}% : {{ activeQuestionsPointSummary.autoEssayPct }}%)
+              </span>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs text-slate-700 font-semibold cursor-pointer select-none">
+              <input
+                type="checkbox"
+                v-model="autoSyncWeightsOnKeySave"
+                class="rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+              />
+              <span>Sinkronkan otomatis rasio bobot Objektif : Uraian ke total poin butir saat simpan</span>
+            </label>
+          </div>
           <button
             @click="saveAnswerKeys"
             :disabled="savingKeys"
-            class="px-8 py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-2xl text-xs transition-all shadow-md shadow-teal-600/20 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            class="px-8 py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-2xl text-xs transition-all shadow-md shadow-teal-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
           >
             <Check class="w-4 h-4" />
             <span>{{ savingKeys ? 'Menyimpan & Menghitung Nilai...' : 'Simpan Kunci Jawaban' }}</span>
@@ -2170,6 +2188,64 @@
               </div>
             </div>
 
+            <!-- Per-Question Custom Essay Scores Panel (when essay_count > 0) -->
+            <div v-if="(Number(examForm.essay_count) || 0) > 0" class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/90 space-y-2.5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span class="text-xs font-black text-amber-900 flex items-center gap-1.5">
+                    ✍️ Skor Maksimal Uraian / Essay Per Nomor
+                  </span>
+                  <p class="text-[10px] text-amber-800/80 mt-0.5">
+                    Aktifkan jika tiap nomor soal uraian memiliki skor maksimal berbeda-beda (contoh: 6, 10, 10, 8, 6 = 40 pt).
+                  </p>
+                </div>
+                <button
+                  v-if="!isEditingExam"
+                  type="button"
+                  @click="toggleCustomEssayScores"
+                  class="px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer shrink-0"
+                  :class="useCustomEssayScores
+                    ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                    : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'"
+                >
+                  {{ useCustomEssayScores ? '✓ Pakai Skor Berbeda Per Soal' : 'Atur Skor Berbeda Per Soal' }}
+                </button>
+              </div>
+
+              <div v-if="useCustomEssayScores" class="space-y-2 pt-1">
+                <div class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
+                  <div
+                    v-for="(_, eIdx) in essayCustomScores"
+                    :key="'essay-custom-' + eIdx"
+                    class="bg-white rounded-xl border border-amber-200 p-2 text-center space-y-1"
+                  >
+                    <label class="block text-[10px] font-black text-amber-800">
+                      No. {{ essayStartNumber + eIdx }}
+                    </label>
+                    <input
+                      v-model.number="essayCustomScores[eIdx]"
+                      @input="onCustomEssayScoreInput"
+                      :readonly="isEditingExam"
+                      type="number"
+                      min="0.5"
+                      step="any"
+                      max="100"
+                      class="w-full border border-amber-200 rounded-lg py-1 text-center text-xs font-black text-amber-900 focus:ring-2 focus:ring-amber-400"
+                      :class="isEditingExam ? 'bg-slate-100 cursor-not-allowed' : 'bg-amber-50/50'"
+                    />
+                  </div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] font-bold text-amber-900">
+                  <span>
+                    {{ isEditingExam ? 'Untuk mengubah skor per nomor pada paket yang sudah dibuat, gunakan tab Kunci & Bobot.' : 'Total skor essay dijumlahkan otomatis ke rasio bobot nilai.' }}
+                  </span>
+                  <span class="px-2 py-0.5 rounded-lg bg-amber-100 border border-amber-300 font-mono">
+                    Total Uraian: {{ totalPointsSummary.essay }} pt
+                  </span>
+                </div>
+              </div>
+            </div>
+
             <!-- Total Soal & Live Effective Breakdown Card -->
             <div class="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold">
@@ -2198,7 +2274,9 @@
                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold bg-slate-50/80 border-slate-200"
                     >
                       <span class="font-bold text-slate-800">{{ t.label }}:</span>
-                      <span class="text-slate-500">{{ t.count }} butir × {{ t.point }} pt = {{ t.totalPoints }} pt</span>
+                      <span class="text-slate-500">
+                        {{ t.isEssay && useCustomEssayScores ? `${t.count} butir (skor bervariasi) = ${t.totalPoints} pt` : `${t.count} butir × ${t.point} pt = ${t.totalPoints} pt` }}
+                      </span>
                       <span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-teal-100 text-teal-800">
                         {{ t.effectivePercent }}% nilai
                       </span>
@@ -4258,6 +4336,62 @@ const objectiveTotalCount = computed(() => {
 
 const weightMode = ref('auto'); // 'auto' (Otomatis ikuti poin butir) | 'manual' (Rasio tetap %)
 const syncingWeights = ref(false);
+const autoSyncWeightsOnKeySave = ref(true);
+const useCustomEssayScores = ref(false);
+const essayCustomScores = ref([]);
+
+const essayStartNumber = computed(() => {
+  let cursor = 1;
+  for (const ct of correctionTypes.value) {
+    if (ct.key === 'essay') return cursor;
+    cursor += Math.max(0, Number(examForm[ct.countField]) || 0);
+  }
+  return cursor;
+});
+
+function syncEssayCustomScoresLength() {
+  const count = Math.max(0, Number(examForm.essay_count) || 0);
+  const fallback = Number(examForm.essay_point) > 0 ? Number(examForm.essay_point) : 10;
+  const next = [];
+  for (let i = 0; i < count; i++) {
+    const existing = Number(essayCustomScores.value[i]);
+    next.push(existing > 0 ? existing : fallback);
+  }
+  essayCustomScores.value = next;
+}
+
+function toggleCustomEssayScores() {
+  useCustomEssayScores.value = !useCustomEssayScores.value;
+  if (useCustomEssayScores.value) {
+    syncEssayCustomScoresLength();
+    onCustomEssayScoreInput();
+  } else {
+    onPointOrCountChange();
+  }
+}
+
+function onCustomEssayScoreInput() {
+  const count = Math.max(0, Number(examForm.essay_count) || 0);
+  if (count > 0 && useCustomEssayScores.value) {
+    const sum = essayCustomScores.value
+      .slice(0, count)
+      .reduce((acc, v) => acc + Math.max(0, Number(v) || 0), 0);
+    examForm.essay_point = Math.round((sum / count) * 100) / 100;
+  }
+  updateTotalQuestions();
+}
+
+const effectiveEssayTotalPoints = computed(() => {
+  const count = Math.max(0, Number(examForm.essay_count) || 0);
+  if (count === 0) return 0;
+  if (useCustomEssayScores.value && essayCustomScores.value.length > 0) {
+    const sum = essayCustomScores.value
+      .slice(0, count)
+      .reduce((acc, v) => acc + Math.max(0, Number(v) || 0), 0);
+    return Math.round(sum * 100) / 100;
+  }
+  return Math.round(count * (Number(examForm.essay_point) || 0) * 100) / 100;
+});
 
 const totalPointsSummary = computed(() => {
   const obj =
@@ -4267,7 +4401,7 @@ const totalPointsSummary = computed(() => {
     ((Number(examForm.agree_disagree_count) || 0) * (Number(examForm.agree_disagree_point) || 0)) +
     ((Number(examForm.matching_count) || 0) * (Number(examForm.matching_point) || 0)) +
     ((Number(examForm.short_answer_count) || 0) * (Number(examForm.short_answer_point) || 0));
-  const essay = (Number(examForm.essay_count) || 0) * (Number(examForm.essay_point) || 0);
+  const essay = effectiveEssayTotalPoints.value;
   const total = Math.round((obj + essay) * 100) / 100;
   return {
     obj: Math.round(obj * 100) / 100,
@@ -4292,7 +4426,9 @@ const effectiveTypeWeights = computed(() => {
   const essayWeight = Number(examForm.essay_weight) || 0;
 
   return types.map(t => {
-    const totalPoints = Math.round(t.count * t.point * 100) / 100;
+    const totalPoints = t.isEssay
+      ? effectiveEssayTotalPoints.value
+      : Math.round(t.count * t.point * 100) / 100;
     let effectivePercent = 0;
     if (t.isEssay) {
       effectivePercent = t.count > 0 ? essayWeight : 0;
@@ -4338,6 +4474,9 @@ function setWeightMode(mode) {
 }
 
 function onPointOrCountChange() {
+  if (useCustomEssayScores.value) {
+    syncEssayCustomScoresLength();
+  }
   updateTotalQuestions();
 }
 
@@ -4360,6 +4499,8 @@ function updateTotalQuestions() {
 }
 
 function applyModalPreset(preset) {
+  useCustomEssayScores.value = false;
+  essayCustomScores.value = [];
   if (preset === 'pg20') {
     examForm.pg_count = 20;
     examForm.pg_point = 1;
@@ -4410,6 +4551,26 @@ function setBobotPreset(pg, essay) {
   examForm.pg_weight = pg;
   examForm.essay_weight = essay !== undefined ? essay : Math.round((100 - pg) * 100) / 100;
 }
+
+const activeQuestionsPointSummary = computed(() => {
+  let objPoints = 0;
+  let essayPoints = 0;
+  (activeQuestions.value || []).forEach(q => {
+    const w = Math.max(0, Number(q.score_weight) || 1);
+    if (q.question_type === 'essay') essayPoints += w;
+    else objPoints += w;
+  });
+  const totalPoints = Math.round((objPoints + essayPoints) * 100) / 100;
+  const autoPgPct = totalPoints > 0 ? Math.round((objPoints / totalPoints) * 10000) / 100 : 100;
+  const autoEssayPct = totalPoints > 0 ? Math.round((100 - autoPgPct) * 100) / 100 : 0;
+  return {
+    objPoints: Math.round(objPoints * 100) / 100,
+    essayPoints: Math.round(essayPoints * 100) / 100,
+    totalPoints,
+    autoPgPct,
+    autoEssayPct,
+  };
+});
 
 async function syncExistingExamWeightsToPoints() {
   if (!activeExam.value || !activeQuestions.value.length) return;
@@ -5553,6 +5714,8 @@ function onExamSubjectChange() {
 function openCreateModal() {
   editingExamId.value = null;
   weightMode.value = 'auto';
+  useCustomEssayScores.value = false;
+  essayCustomScores.value = [];
   examForm.title = '';
   const classWithStudents = classes.value.find(c => (c.students_count || 0) > 0) || classes.value[0];
   examForm.class_room_id = classWithStudents?.id || '';
@@ -5640,6 +5803,7 @@ function populateExamFormCountsFromQuestions(questions) {
   if (!Array.isArray(questions)) return;
   let pg = 0, pgc = 0, tf = 0, ad = 0, m = 0, sa = 0, es = 0;
   let pgPt = 1, pgcPt = 2, tfPt = 1, adPt = 1, mPt = 2, saPt = 2, esPt = 10;
+  const esWeights = [];
 
   questions.forEach(q => {
     const t = q.question_type;
@@ -5650,8 +5814,19 @@ function populateExamFormCountsFromQuestions(questions) {
     else if (t === 'agree_disagree') { ad++; adPt = w; }
     else if (t === 'matching') { m++; mPt = w; }
     else if (t === 'short_answer') { sa++; saPt = w; }
-    else if (t === 'essay') { es++; esPt = w; }
+    else if (t === 'essay') { es++; esPt = w; esWeights.push(w); }
   });
+
+  if (esWeights.length > 0) {
+    const sum = esWeights.reduce((acc, v) => acc + v, 0);
+    esPt = Math.round((sum / esWeights.length) * 100) / 100;
+    const hasVarying = esWeights.some(w => Math.abs(w - esWeights[0]) > 0.01);
+    useCustomEssayScores.value = hasVarying;
+    essayCustomScores.value = hasVarying ? esWeights : [];
+  } else {
+    useCustomEssayScores.value = false;
+    essayCustomScores.value = [];
+  }
 
   examForm.pg_count = pg;
   examForm.pg_point = pgPt;
@@ -5680,10 +5855,16 @@ async function handleExamFormSubmit() {
 async function createExam() {
   creatingExam.value = true;
   try {
-    const res = await api.post('/teacher/exam-corrections', {
+    const payload = {
       ...examForm,
       type_order: correctionTypes.value.map(ct => ct.key)
-    });
+    };
+    if (useCustomEssayScores.value && (Number(examForm.essay_count) || 0) > 0) {
+      payload.essay_scores_per_item = essayCustomScores.value
+        .slice(0, Number(examForm.essay_count) || 0)
+        .map(v => Math.max(0.01, Number(v) || 1));
+    }
+    const res = await api.post('/teacher/exam-corrections', payload);
     toast.success('Paket ujian berhasil dibuat!');
     showCreateModal.value = false;
     await fetchExams();
@@ -5791,6 +5972,10 @@ async function openExamDetail(id) {
 
     initialStudentsSnapshot.value = getStudentsDataSnapshot();
 
+    // Auto-check weight sync on key save if packet currently follows point-based ratio
+    const { totalPoints, autoPgPct } = activeQuestionsPointSummary.value;
+    autoSyncWeightsOnKeySave.value = totalPoints > 0 && Math.abs(Number(activeExam.value?.pg_weight ?? 0) - autoPgPct) < 0.5;
+
     activeTab.value = 'keys';
   } catch (err) {
     toast.error('Gagal memuat detail ujian.');
@@ -5827,7 +6012,8 @@ async function saveAnswerKeys() {
   savingKeys.value = true;
   try {
     await api.post(`/teacher/exam-corrections/${activeExam.value.id}/keys`, {
-      questions: activeQuestions.value
+      questions: activeQuestions.value,
+      sync_weights_from_questions: autoSyncWeightsOnKeySave.value
     });
     toast.success('Kunci jawaban & format tipe soal berhasil disimpan!');
     await openExamDetail(activeExam.value.id);

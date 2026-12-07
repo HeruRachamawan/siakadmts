@@ -356,6 +356,8 @@ class ExamCorrectionController extends Controller
             'matching_point' => 'nullable|numeric|min:0.01|max:100',
             'short_answer_point' => 'nullable|numeric|min:0.01|max:100',
             'essay_point' => 'nullable|numeric|min:0.01|max:100',
+            'essay_scores_per_item' => 'nullable|array',
+            'essay_scores_per_item.*' => 'nullable|numeric|min:0.01|max:100',
             'kkm' => 'nullable|numeric|min:0|max:100',
             'pg_weight' => 'nullable|numeric|min:0|max:100',
             'essay_weight' => 'nullable|numeric|min:0|max:100',
@@ -430,10 +432,11 @@ class ExamCorrectionController extends Controller
 
             $quickKeys = isset($validated['quick_keys']) ? strtoupper(trim(preg_replace('/\s+/', '', $validated['quick_keys']))) : '';
             $quickKeyIndex = 0;
+            $essayScoresPerItem = $validated['essay_scores_per_item'] ?? [];
+            $essayItemIndex = 0;
 
             for ($i = 1; $i <= $exam->total_questions; $i++) {
                 $qType = $typesSequence[$i - 1] ?? 'pg';
-                $isEssay = ($qType === 'essay');
                 $key = null;
                 if ($qType === 'pg' && $quickKeyIndex < strlen($quickKeys)) {
                     $key = substr($quickKeys, $quickKeyIndex, 1);
@@ -448,7 +451,13 @@ class ExamCorrectionController extends Controller
                 elseif ($qType === 'agree_disagree') $point = floatval($validated['agree_disagree_point'] ?? 1.00);
                 elseif ($qType === 'matching') $point = floatval($validated['matching_point'] ?? 2.00);
                 elseif ($qType === 'short_answer') $point = floatval($validated['short_answer_point'] ?? 2.00);
-                elseif ($qType === 'essay') $point = floatval($validated['essay_point'] ?? 10.00);
+                elseif ($qType === 'essay') {
+                    $customScore = $essayScoresPerItem[$essayItemIndex] ?? null;
+                    $point = ($customScore !== null && $customScore !== '' && floatval($customScore) > 0)
+                        ? floatval($customScore)
+                        : floatval($validated['essay_point'] ?? 10.00);
+                    $essayItemIndex++;
+                }
 
                 ExamQuestion::create([
                     'exam_package_id' => $exam->id,
@@ -744,6 +753,20 @@ class ExamCorrectionController extends Controller
 
                     $exam->total_questions = count($incomingNumbers);
                     $exam->save();
+                }
+
+                // Optionally synchronize pg_weight & essay_weight to match sum of per-question score_weight
+                if ($request->boolean('sync_weights_from_questions')) {
+                    $freshQuestions = $exam->questions()->get();
+                    $objPoints = $freshQuestions->where('question_type', '!=', 'essay')->sum(fn($q) => floatval($q->score_weight ?: 1));
+                    $essayPoints = $freshQuestions->where('question_type', '===', 'essay')->sum(fn($q) => floatval($q->score_weight ?: 1));
+                    $totalPoints = $objPoints + $essayPoints;
+                    if ($totalPoints > 0) {
+                        $pgPct = round(($objPoints / $totalPoints) * 100, 2);
+                        $exam->pg_weight = $pgPct;
+                        $exam->essay_weight = round(100 - $pgPct, 2);
+                        $exam->save();
+                    }
                 }
             }
 
