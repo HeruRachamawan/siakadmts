@@ -6275,12 +6275,29 @@ const handleBulkPaste = (event) => {
     const childByLocal = (el, name) => Array.from(el?.children || []).find((c) => localTag(c) === name) || null;
     const childrenByLocal = (el, name) => Array.from(el?.children || []).filter((c) => localTag(c) === name);
 
+    const normalizeMathShorthand = (str) => {
+      let s = String(str || '');
+      if (!s || (!s.includes('^') && !/sqrt/i.test(s))) return s;
+      s = s.replace(/\^\{([^{}\s]{1,12})\}/g, (full, inner) => {
+        const u = toScriptChars(inner, SUP_MAP);
+        return u !== null ? u : full;
+      });
+      s = s.replace(/(?<=[\p{L}\d)])\^(-?\d{1,3})\b/gu, (full, inner) => {
+        const u = toScriptChars(inner, SUP_MAP);
+        return u !== null ? u : full;
+      });
+      s = s.replace(/(?<![a-zA-Z])sqrt\(\s*([^()<>]+?)\s*\)/gi, (_, inner) => {
+        const t = String(inner || '').trim();
+        return t.length > 1 && /[\s+\-*\/×÷:=]/.test(t) ? `√(${t})` : `√${t}`;
+      });
+      return s;
+    };
     const ommlNodeToText = (node) => {
       if (!node || node.nodeType !== Node.ELEMENT_NODE) return '';
       const tag = localTag(node);
 
       if (tag === 't') {
-        return String(node.textContent || '').replace(/[\r\n]+/g, ' ');
+        return normalizeMathShorthand(String(node.textContent || '').replace(/[\r\n]+/g, ' '));
       }
       if (tag === 'rpr' || tag === 'ctrlpr' || tag === 'fpr' || tag === 'radpr' || tag === 'dpr' || tag === 'narypr' || tag === 'barpr' || tag === 'accpr' || tag === 'ssuppr' || tag === 'ssubpr' || tag === 'ssubsuppr' || tag === 'funcpr' || tag === 'mpr') {
         return '';
@@ -6583,7 +6600,7 @@ const handleBulkPaste = (event) => {
     };
 
     Array.from(doc.body.childNodes).forEach(walkNode);
-    let converted = outputLines.join('\n').trim();
+    let converted = normalizeMathShorthand(outputLines.join('\n').trim());
     if (!converted) return;
 
     // If mixed text + 1 image paste carries the image file in clipboard.files/items, auto-upload it too

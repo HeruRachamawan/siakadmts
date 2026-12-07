@@ -77,6 +77,27 @@
             text-align: center;
             display: block;
         }
+        .math-vec {
+            display: inline-flex;
+            align-items: center;
+            vertical-align: middle;
+            line-height: 1.05;
+            margin: 0 1.5px;
+            font-family: 'Cambria Math', 'Times New Roman', Times, serif !important;
+        }
+        .math-vec-paren {
+            font-size: 1.75em;
+            line-height: 0.9;
+            font-weight: normal;
+        }
+        .math-vec-col {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 0 1.5px;
+            font-size: 0.86em;
+            line-height: 1.05;
+        }
         .q-key-img {
             display: block;
             max-width: 95%;

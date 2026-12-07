@@ -394,6 +394,7 @@ class ExamDocxService
             $flushBufferedTable($pendingPipeRows, ' | ');
             $flushBufferedTable($pendingTabRows, ' ');
             $paraRaw = trim(preg_replace('/\t+/u', $isPgOptionTabLine ? '  ' : ' ', $noBidi));
+            $paraRaw = self::normalizeMathShorthandText($paraRaw);
             $tok = $this->extractPastedImageTokens($paraRaw);
             $paraText = $tok['text'];
             $blocks[] = [
@@ -1999,7 +2000,11 @@ class ExamDocxService
                 $id = $rel->getAttribute('Id');
                 $target = $rel->getAttribute('Target');
                 if ($id && $target) {
-                    $map[$id] = str_starts_with($target, 'word/') ? $target : ('word/' . ltrim($target, '/'));
+                    $cleanTarget = ltrim($target, '/');
+                    if (str_starts_with($cleanTarget, './')) {
+                        $cleanTarget = substr($cleanTarget, 2);
+                    }
+                    $map[$id] = str_starts_with($cleanTarget, 'word/') ? $cleanTarget : ('word/' . $cleanTarget);
                 }
             }
         }
@@ -2833,11 +2838,18 @@ class ExamDocxService
         $imgAnchorAlign = null;
 
         $processRunNode = function (\DOMNode $rNode) use ($xp, $zip, $relsMap, &$imagesCache, &$plain, &$html, &$images, &$imgSeenWithPrecedingText, &$imgAnchorAlign): void {
-            // Check inline or anchored images in this run (preserve all images in paragraph order)
-            $blips = $xp->query('.//a:blip', $rNode);
-            foreach ($blips as $blip) {
+            // Check inline or anchored DrawingML (<a:blip>) or VML (<v:imagedata>) images in this run
+            $imgRels = [];
+            foreach ($xp->query('.//a:blip', $rNode) as $blip) {
                 $rId = $blip->getAttribute('r:embed') ?: $blip->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
-                if ($rId && isset($relsMap[$rId])) {
+                if ($rId) $imgRels[] = $rId;
+            }
+            foreach ($xp->query('.//*[local-name()="imagedata"]', $rNode) as $vmlImg) {
+                $rId = $vmlImg->getAttribute('r:id') ?: $vmlImg->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ?: $vmlImg->getAttribute('o:relid');
+                if ($rId) $imgRels[] = $rId;
+            }
+            foreach ($imgRels as $rId) {
+                if (isset($relsMap[$rId])) {
                     $foundPath = $this->extractAndStoreZipImage($zip, $relsMap[$rId], $imagesCache);
                     if ($foundPath !== null && !in_array($foundPath, $images, true)) {
                         $isFirst = empty($images);
@@ -2871,21 +2883,22 @@ class ExamDocxService
                 return;
             }
 
+            $normalizedRun = self::normalizeMathShorthandText($runText);
             $isBold = $xp->query('./w:rPr/w:b[not(@w:val="0") and not(@w:val="false")]', $rNode)->length > 0;
             $isItalic = $xp->query('./w:rPr/w:i[not(@w:val="0") and not(@w:val="false")]', $rNode)->length > 0;
             $isUnder = $xp->query('./w:rPr/w:u[@w:val and @w:val!="none"]', $rNode)->length > 0;
             $vertNode = $xp->query('./w:rPr/w:vertAlign', $rNode)->item(0);
             $vertVal = $vertNode ? $vertNode->getAttribute('w:val') : '';
 
-            $plainRun = $runText;
+            $plainRun = $normalizedRun;
             if ($vertVal === 'superscript') {
-                $plainRun = $this->convertPlainScriptText($runText, self::SUPERSCRIPT_MAP) ?? $runText;
+                $plainRun = $this->convertPlainScriptText($normalizedRun, self::SUPERSCRIPT_MAP) ?? $normalizedRun;
             } elseif ($vertVal === 'subscript') {
-                $plainRun = $this->convertPlainScriptText($runText, self::SUBSCRIPT_MAP) ?? $runText;
+                $plainRun = $this->convertPlainScriptText($normalizedRun, self::SUBSCRIPT_MAP) ?? $normalizedRun;
             }
             $plain .= $plainRun;
 
-            $chunkHtml = str_replace("\n", '<br>', e($runText));
+            $chunkHtml = str_replace("\n", '<br>', e($normalizedRun));
             if ($vertVal === 'superscript') $chunkHtml = "<sup>{$chunkHtml}</sup>";
             elseif ($vertVal === 'subscript') $chunkHtml = "<sub>{$chunkHtml}</sub>";
             if ($isUnder) $chunkHtml = "<u>{$chunkHtml}</u>";
@@ -2994,7 +3007,7 @@ class ExamDocxService
             $tag = $el->localName;
 
             if ($tag === 't') {
-                $txt = (string) preg_replace('/[\r\n]+/', ' ', $el->nodeValue ?? '');
+                $txt = self::normalizeMathShorthandText((string) preg_replace('/[\r\n]+/', ' ', $el->nodeValue ?? ''));
                 return ['plain' => $txt, 'html' => e($txt)];
             }
             if (in_array($tag, ['rPr', 'ctrlPr', 'fPr', 'radPr', 'dPr', 'naryPr', 'barPr', 'accPr', 'sSupPr', 'sSubPr', 'sSubSupPr', 'funcPr', 'mPr'], true)) {
@@ -3167,7 +3180,9 @@ class ExamDocxService
             return ['plain' => $p, 'html' => $h];
         };
 
-        return $convert($node);
+        $res = $convert($node);
+        $res['plain'] = self::normalizeMathShorthandText($res['plain']);
+        return $res;
     }
 
     private function extractAndStoreZipImage(ZipArchive $zip, string $zipMemberPath, array &$cache): ?string
@@ -3951,8 +3966,56 @@ class ExamDocxService
     }
 
     /**
+     * Convert raw caret exponents (e.g. (-2)^{8}, b^{3}, 5^{14}) and sqrt(...) calls into readable math Unicode.
+     */
+    public static function normalizeMathShorthandText(string $text): string
+    {
+        if ($text === '' || (!str_contains($text, '^') && stripos($text, 'sqrt') === false)) {
+            return $text;
+        }
+        $supMap = self::SUPERSCRIPT_MAP;
+        $toSup = function (string $inner) use ($supMap): ?string {
+            $chars = preg_split('//u', trim($inner), -1, PREG_SPLIT_NO_EMPTY);
+            if (empty($chars)) {
+                return null;
+            }
+            $out = '';
+            foreach ($chars as $ch) {
+                if (!isset($supMap[$ch])) {
+                    return null;
+                }
+                $out .= $supMap[$ch];
+            }
+            return $out;
+        };
+
+        $out = preg_replace_callback('/\^\{([^{}\s]{1,12})\}/u', function ($m) use ($toSup) {
+            $u = $toSup($m[1]);
+            return $u !== null ? $u : $m[0];
+        }, $text);
+
+        $out = preg_replace_callback('/(?<=[\p{L}\d\)])\^(-?\d{1,3})\b/u', function ($m) use ($toSup) {
+            $u = $toSup($m[1]);
+            return $u !== null ? $u : $m[0];
+        }, (string) $out);
+
+        $out = preg_replace_callback('/(?<![a-zA-Z])sqrt\(\s*([^()<>]+?)\s*\)/iu', function ($m) {
+            $inner = trim($m[1]);
+            if ($inner === '') {
+                return $m[0];
+            }
+            if (mb_strlen($inner) > 1 && preg_match('/[\s+\-*\/×÷:=]/u', $inner)) {
+                return '√(' . $inner . ')';
+            }
+            return '√' . $inner;
+        }, (string) $out);
+
+        return (string) $out;
+    }
+
+    /**
      * Format text segments inside HTML cleanly for print views:
-     * renders Word-style stacked fractions, uniform superscripts/subscripts, and [IMG:...] key diagrams.
+     * renders Word-style stacked fractions, column vectors, uniform superscripts/subscripts, and [IMG:...] key diagrams.
      */
     public static function formatPrintHtmlContent(string $html): string
     {
@@ -3972,6 +4035,31 @@ class ExamDocxService
             '₊' => '+', '₋' => '-', '₌' => '=', '₍' => '(', '₎' => ')',
         ];
 
+        $stripRedundantOuterParen = function (string $expr): string {
+            $t = trim($expr);
+            if (strlen($t) >= 2 && $t[0] === '(' && $t[strlen($t) - 1] === ')') {
+                $depth = 0;
+                $closesAtEnd = true;
+                for ($i = 0; $i < strlen($t); $i++) {
+                    if ($t[$i] === '(') $depth++;
+                    elseif ($t[$i] === ')') {
+                        $depth--;
+                        if ($depth === 0 && $i < strlen($t) - 1) {
+                            $closesAtEnd = false;
+                            break;
+                        }
+                    }
+                }
+                if ($closesAtEnd) {
+                    $inner = substr($t, 1, -1);
+                    if (preg_match('/[\s+\-*×÷:=√()]|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/u', $inner)) {
+                        return trim($inner);
+                    }
+                }
+            }
+            return $t;
+        };
+
         $parts = preg_split('/(<[^>]+>)/u', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
         if (!is_array($parts)) {
             return $html;
@@ -3981,25 +4069,38 @@ class ExamDocxService
             if ($idx % 2 === 1 || $part === '') {
                 continue;
             }
+            $seg = self::normalizeMathShorthandText($part);
+
+            // 1. Stacked column vectors like translation vector (4; 3)
             $seg = preg_replace_callback(
-                '/\(([^()<>]*[\d+\-*×÷=][^()<>]*)\)\s*\/\s*\(([^()<>]*[\d+\-*×÷=][^()<>]*)\)/u',
-                fn($m) => '<span class="math-frac"><span class="math-frac-num">' . trim($m[1]) . '</span><span class="math-frac-den">' . trim($m[2]) . '</span></span>',
-                $part
+                '/\(\s*(-?\d{1,4})\s*;\s*(-?\d{1,4})\s*\)/u',
+                fn($m) => '<span class="math-vec"><span class="math-vec-paren">(</span><span class="math-vec-col"><span>' . $m[1] . '</span><span>' . $m[2] . '</span></span><span class="math-vec-paren">)</span></span>',
+                $seg
             );
+
+            // 2. Stacked math fractions (supports nested parens, powers, roots, while skipping dates/years/URLs/prose slashes)
+            $mathSide = '(?:(?:\((?:[^()<>]+|\([^()<>]+\))+\))|(?:[\p{L}\d]*(?:√(?:\([^()<>]+\)|[\p{L}\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*)|[\p{L}\d]+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]*)|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+))';
             $seg = preg_replace_callback(
-                '/(?<![\p{L}\d\/.,°])(?<!No\.\s)(?<!no\.\s)(?<!Hal\.\s)(?<!TP\s)(?<!Kelas\s)(\d{1,4}(?:[a-zA-Z])?)\s*\/\s*(\d{1,4}(?:[a-zA-Z])?)(?![\p{L}\d\/.])/u',
-                function ($m) {
-                    $num = $m[1];
-                    $den = $m[2];
+                '/(?<![\p{L}\d\/.,°])(?<!No\.\s)(?<!no\.\s)(?<!Hal\.\s)(?<!TP\s)(?<!Kelas\s)(' . $mathSide . ')\s*\/\s*(' . $mathSide . ')(?![\p{L}\d\/.])/u',
+                function ($m) use ($stripRedundantOuterParen) {
+                    $num = trim($m[1]);
+                    $den = trim($m[2]);
+                    if (!preg_match('/\d|√|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]/u', $num . $den)) {
+                        return $m[0];
+                    }
                     if (ctype_digit($num) && ctype_digit($den) && intval($num) >= 1900 && intval($den) >= 1900) {
                         return $m[0];
                     }
-                    return '<span class="math-frac"><span class="math-frac-num">' . $num . '</span><span class="math-frac-den">' . $den . '</span></span>';
+                    return '<span class="math-frac"><span class="math-frac-num">' . $stripRedundantOuterParen($num) . '</span><span class="math-frac-den">' . $stripRedundantOuterParen($den) . '</span></span>';
                 },
                 (string) $seg
             );
+
+            // 3. Render Unicode superscript/subscript runs uniformly using Times New Roman <sup>/<sub>
             $seg = preg_replace_callback('/([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱᵒ]+)/u', fn($m) => '<sup>' . strtr($m[1], $supBackMap) . '</sup>', (string) $seg);
             $seg = preg_replace_callback('/([₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎]+)/u', fn($m) => '<sub>' . strtr($m[1], $subBackMap) . '</sub>', (string) $seg);
+
+            // 4. Render [IMG:exam-questions/...] markers (e.g. embedded key diagrams) cleanly as images
             $seg = preg_replace_callback(
                 '/\[IMG:(exam-questions\/[A-Za-z0-9_\-\.]+\.(?:png|jpe?g|gif|webp))\]/iu',
                 function ($m) {
