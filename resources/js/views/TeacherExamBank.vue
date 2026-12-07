@@ -463,7 +463,7 @@
 
     <!-- Modal Buat Paket Soal Baru -->
     <div v-if="showCreateModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto">
-      <div class="bg-white w-full max-w-xl rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] my-auto">
+      <div class="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] my-auto">
         <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
           <h3 class="text-base font-bold text-slate-800">Buat Paket Soal Baru</h3>
           <button @click="showCreateModal = false" class="text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -613,14 +613,14 @@
               </div>
 
               <!-- Column Captions (Desktop) -->
-              <div class="hidden sm:grid sm:grid-cols-[1fr_auto_auto_84px] gap-2 px-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+              <div class="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto_92px] items-center gap-2 px-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
                 <span>Urutan &amp; Tipe Soal</span>
-                <span class="w-[88px] text-center">Jumlah</span>
+                <span class="w-[84px] text-center">Jumlah</span>
                 <span class="w-[82px] text-center">Poin/Butir</span>
                 <span class="text-right">Bobot Nilai</span>
               </div>
 
-              <div class="space-y-1.5">
+              <div class="space-y-2">
                 <div
                   v-for="(qt, qIdx) in customQuestionTypes"
                   :key="qt.key"
@@ -629,56 +629,56 @@
                   @dragover.prevent="onCustomTypeDragOver(qIdx)"
                   @drop.prevent="onCustomTypeDrop(qIdx)"
                   @dragend="onCustomTypeDragEnd"
-                  class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-lg border transition"
+                  class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 p-2.5 rounded-xl border transition"
                   :class="[
-                    dragOverCustomTypeIndex === qIdx ? 'bg-indigo-50 border-indigo-400 ring-1 ring-indigo-300' : 'bg-slate-50/80 border-slate-100',
+                    dragOverCustomTypeIndex === qIdx ? 'bg-indigo-50 border-indigo-400 ring-1 ring-indigo-300' : 'bg-slate-50/80 border-slate-200/70',
                     draggedCustomTypeIndex === qIdx ? 'opacity-60' : ''
                   ]"
                 >
-                  <div class="flex items-center gap-2 min-w-0">
-                    <div class="flex flex-col gap-0.5 shrink-0">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <div class="flex flex-col gap-0.5 shrink-0 relative z-10">
                       <button
                         type="button"
                         @click="moveCustomQuestionType(qIdx, -1)"
                         :disabled="qIdx === 0"
-                        class="w-5 h-4 rounded bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-300 disabled:opacity-30 flex items-center justify-center text-[10px] font-bold text-slate-600 cursor-pointer disabled:cursor-not-allowed leading-none"
+                        class="w-5 h-4 rounded bg-white border border-slate-300/80 hover:bg-indigo-50 hover:border-indigo-400 disabled:opacity-30 flex items-center justify-center text-[10px] font-bold text-slate-700 cursor-pointer disabled:cursor-not-allowed leading-none shadow-2xs"
                         title="Naikkan urutan"
                       >&uarr;</button>
                       <button
                         type="button"
                         @click="moveCustomQuestionType(qIdx, 1)"
                         :disabled="qIdx === customQuestionTypes.length - 1"
-                        class="w-5 h-4 rounded bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-300 disabled:opacity-30 flex items-center justify-center text-[10px] font-bold text-slate-600 cursor-pointer disabled:cursor-not-allowed leading-none"
+                        class="w-5 h-4 rounded bg-white border border-slate-300/80 hover:bg-indigo-50 hover:border-indigo-400 disabled:opacity-30 flex items-center justify-center text-[10px] font-bold text-slate-700 cursor-pointer disabled:cursor-not-allowed leading-none shadow-2xs"
                         title="Turunkan urutan"
                       >&darr;</button>
                     </div>
-                    <span class="text-slate-300 cursor-grab select-none text-xs font-bold shrink-0" title="Geser untuk ubah urutan">&#8942;&#8942;</span>
-                    <span class="w-7 h-7 shrink-0 rounded-md font-bold text-[10px] flex items-center justify-center" :class="qt.badgeClass">{{ qt.badge }}</span>
-                    <div class="min-w-0">
+                    <span class="hidden sm:inline text-slate-300 cursor-grab select-none text-xs font-bold shrink-0" title="Geser untuk ubah urutan">&#8942;&#8942;</span>
+                    <span class="w-8 h-7 shrink-0 rounded-md font-bold text-[10px] flex items-center justify-center" :class="qt.badgeClass">{{ qt.badge }}</span>
+                    <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="font-bold text-slate-800 text-[11px] truncate">{{ qt.label }}</span>
-                        <span v-if="customTypeRanges[qt.key]" class="px-1.5 py-0.2 rounded bg-indigo-100/80 text-indigo-800 text-[9px] font-bold shrink-0">
+                        <span class="font-bold text-slate-800 text-[11px] leading-tight">{{ qt.label }}</span>
+                        <span v-if="customTypeRanges[qt.key]" class="px-1.5 py-0.5 rounded bg-indigo-100/80 text-indigo-800 text-[9px] font-bold shrink-0 leading-none">
                           {{ customTypeRanges[qt.key] }}
                         </span>
                       </div>
-                      <div class="text-[10px] text-slate-400">
+                      <div class="text-[10px] text-slate-400 mt-0.5">
                         {{ qt.isEssay ? 'Kelompok Uraian' : 'Kelompok Objektif' }} &bull; Default {{ qt.defaultPoint }} pt
                       </div>
                     </div>
                   </div>
-                  <div class="flex items-center justify-end gap-1.5 shrink-0">
+                  <div class="flex items-center justify-between sm:justify-end gap-1.5 shrink-0 pl-7 sm:pl-0">
                     <div class="flex items-center gap-1">
                       <input
                         type="number"
                         v-model.number="createForm.custom_counts[qt.key]"
                         min="0"
                         max="100"
-                        class="form-input w-14 py-1 text-center font-bold text-xs"
+                        class="!w-15 h-8 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-center font-bold text-xs text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
                         @input="recalculateCustomDistribution"
                       />
-                      <span class="text-[10px] text-slate-500">btr</span>
+                      <span class="text-[10px] text-slate-500 shrink-0">btr</span>
                     </div>
-                    <span class="text-[11px] text-slate-400 font-bold">&times;</span>
+                    <span class="text-[11px] text-slate-400 font-bold shrink-0">&times;</span>
                     <div class="flex items-center gap-1">
                       <input
                         type="number"
@@ -686,20 +686,20 @@
                         min="0.01"
                         step="any"
                         max="100"
-                        class="form-input w-14 py-1 text-center font-bold text-xs text-indigo-700"
+                        class="!w-16 h-8 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-center font-bold text-xs text-indigo-700 shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                         @input="recalculateCustomDistribution"
                       />
-                      <span class="text-[10px] text-slate-500">pt</span>
+                      <span class="text-[10px] text-slate-500 shrink-0">pt</span>
                     </div>
-                    <div class="w-[84px] text-right">
+                    <div class="w-[92px] text-right shrink-0">
                       <span
                         v-if="customTypeBreakdown[qt.key]?.count > 0"
-                        class="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border"
+                        class="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap"
                         :class="qt.isEssay ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
                       >
                         {{ customTypeBreakdown[qt.key].subtotal }} pt ({{ customTypeBreakdown[qt.key].percent }}%)
                       </span>
-                      <span v-else class="text-[10px] text-slate-300 font-medium">0 pt (0%)</span>
+                      <span v-else class="text-[10px] text-slate-300 font-medium whitespace-nowrap">0 pt (0%)</span>
                     </div>
                   </div>
                 </div>
@@ -2241,7 +2241,7 @@
                   v-model.number="activeQuestions[currentQuestionIndex].score_weight"
                   step="any"
                   min="0.01"
-                  class="form-input w-16 sm:w-20 py-1 text-xs text-center font-bold bg-slate-50 border-slate-300 rounded-lg"
+                  class="form-input !w-16 sm:!w-20 py-1 text-xs text-center font-bold bg-slate-50 border-slate-300 rounded-lg"
                 />
               </div>
 
@@ -3181,7 +3181,7 @@
                   min="0.01"
                   max="100"
                   required
-                  class="form-input w-28 font-bold text-center text-xs"
+                  class="form-input !w-28 font-bold text-center text-xs"
                 />
                 <span class="text-xs text-slate-500 font-medium">Poin per nomor (Total bobot rentang: <strong>{{ Math.max(0, (batchForm.toNumber - batchForm.fromNumber + 1)) * (batchForm.scoreWeight || 0) }} Poin</strong>)</span>
               </div>
