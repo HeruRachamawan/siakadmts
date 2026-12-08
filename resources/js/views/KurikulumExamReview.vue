@@ -23,42 +23,82 @@
       </div>
     </div>
 
-    <!-- Summary Metrics Cards -->
+    <!-- Summary Metrics Cards (Clickable quick status filters) -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div class="text-xs font-semibold text-slate-400">Total Paket Ujian</div>
+      <button
+        type="button"
+        @click="selectStatusCard('')"
+        class="text-left bg-white p-4 rounded-2xl border shadow-xs transition cursor-pointer hover:border-indigo-300"
+        :class="filters.status_kurikulum === '' ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/20' : 'border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-500">Total Paket Ujian</span>
+          <span v-if="filters.status_kurikulum === ''" class="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-full">Aktif</span>
+        </div>
         <div class="text-2xl font-black text-slate-800 mt-1">{{ summary.total_packages }}</div>
-      </div>
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div class="text-xs font-semibold text-amber-600 flex items-center gap-1">
-          <Clock class="w-3.5 h-3.5" /> Menunggu Telaah
+      </button>
+      <button
+        type="button"
+        @click="selectStatusCard('submitted')"
+        class="text-left bg-white p-4 rounded-2xl border shadow-xs transition cursor-pointer hover:border-amber-300"
+        :class="filters.status_kurikulum === 'submitted' ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30' : 'border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-amber-600 flex items-center gap-1">
+            <Clock class="w-3.5 h-3.5" /> Menunggu Telaah
+          </span>
+          <span v-if="filters.status_kurikulum === 'submitted'" class="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">Aktif</span>
         </div>
         <div class="text-2xl font-black text-amber-600 mt-1">{{ summary.submitted }}</div>
-      </div>
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div class="text-xs font-semibold text-rose-600 flex items-center gap-1">
-          <AlertCircle class="w-3.5 h-3.5" /> Perlu Revisi
+      </button>
+      <button
+        type="button"
+        @click="selectStatusCard('revision_needed')"
+        class="text-left bg-white p-4 rounded-2xl border shadow-xs transition cursor-pointer hover:border-rose-300"
+        :class="filters.status_kurikulum === 'revision_needed' ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30' : 'border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-rose-600 flex items-center gap-1">
+            <AlertCircle class="w-3.5 h-3.5" /> Perlu Revisi
+          </span>
+          <span v-if="filters.status_kurikulum === 'revision_needed'" class="text-[10px] font-bold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded-full">Aktif</span>
         </div>
         <div class="text-2xl font-black text-rose-600 mt-1">{{ summary.revision_needed }}</div>
-      </div>
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div class="text-xs font-semibold text-emerald-600 flex items-center gap-1">
-          <CheckCircle2 class="w-3.5 h-3.5" /> Disetujui (Approved)
+      </button>
+      <button
+        type="button"
+        @click="selectStatusCard('approved')"
+        class="text-left bg-white p-4 rounded-2xl border shadow-xs transition cursor-pointer hover:border-emerald-300"
+        :class="filters.status_kurikulum === 'approved' ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30' : 'border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-emerald-600 flex items-center gap-1">
+            <CheckCircle2 class="w-3.5 h-3.5" /> Disetujui (Approved)
+          </span>
+          <span v-if="filters.status_kurikulum === 'approved'" class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">Aktif</span>
         </div>
         <div class="text-2xl font-black text-emerald-600 mt-1">{{ summary.approved }}</div>
-      </div>
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div class="text-xs font-semibold text-slate-400">Draft Guru</div>
+      </button>
+      <button
+        type="button"
+        @click="selectStatusCard('draft')"
+        class="text-left bg-white p-4 rounded-2xl border shadow-xs transition cursor-pointer hover:border-slate-300"
+        :class="filters.status_kurikulum === 'draft' ? 'border-slate-500 ring-2 ring-slate-500/20 bg-slate-50/60' : 'border-slate-200/80'"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-500">Draft Guru</span>
+          <span v-if="filters.status_kurikulum === 'draft'" class="text-[10px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded-full">Aktif</span>
+        </div>
         <div class="text-2xl font-black text-slate-600 mt-1">{{ summary.draft }}</div>
-      </div>
+      </button>
     </div>
 
     <!-- Filters -->
-    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
+    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div>
           <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Status Telaah</label>
-          <select v-model="filters.status_kurikulum" @change="fetchPackages" class="form-select">
+          <select v-model="filters.status_kurikulum" @change="applyFilters()" class="form-select">
             <option value="">Semua Status</option>
             <option value="submitted">Menunggu Telaah (Perlu Dicek)</option>
             <option value="revision_needed">Perlu Revisi</option>
@@ -68,14 +108,14 @@
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Mata Pelajaran</label>
-          <select v-model="filters.subject_id" @change="fetchPackages" class="form-select">
+          <select v-model="filters.subject_id" @change="applyFilters()" class="form-select">
             <option value="">Semua Mapel</option>
             <option v-for="s in options.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Kelas</label>
-          <select v-model="filters.class_room_id" @change="fetchPackages" class="form-select">
+          <select v-model="filters.class_room_id" @change="applyFilters()" class="form-select">
             <option value="">Semua Kelas</option>
             <option v-for="c in options.classes" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
@@ -87,12 +127,22 @@
             <input
               type="text"
               v-model="filters.search"
-              @keyup.enter="fetchPackages"
+              @keyup.enter="applyFilters()"
               placeholder="Cari mapel / guru..."
               class="form-input pl-9"
             />
           </div>
         </div>
+      </div>
+      <div v-if="hasActiveFilters" class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
+        <span>Klik salah satu kartu status di atas untuk berpindah cepat antara Draft, Menunggu Telaah, Revisi, dan Disetujui.</span>
+        <button
+          type="button"
+          @click="resetAllFilters"
+          class="text-indigo-600 hover:text-indigo-700 font-semibold hover:underline cursor-pointer"
+        >
+          Reset Semua Filter
+        </button>
       </div>
     </div>
 
@@ -105,9 +155,18 @@
         </div>
       </div>
 
-      <div v-else-if="packages.length === 0" class="p-12 text-center text-slate-500">
-        <FileQuestion class="w-10 h-10 mx-auto text-slate-300 mb-2" />
+      <div v-else-if="packages.length === 0" class="p-12 text-center text-slate-500 space-y-3">
+        <FileQuestion class="w-10 h-10 mx-auto text-slate-300" />
         <p class="text-sm font-semibold">Tidak ditemukan berkas soal yang sesuai filter.</p>
+        <div v-if="filters.subject_id || filters.class_room_id || filters.search" class="flex items-center justify-center gap-2">
+          <button
+            type="button"
+            @click="clearNonStatusFilters"
+            class="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg transition cursor-pointer"
+          >
+            Tampilkan Semua Mapel &amp; Kelas
+          </button>
+        </div>
       </div>
 
       <div v-else class="overflow-x-auto">
@@ -187,6 +246,53 @@
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <!-- Pagination Bar -->
+      <div
+        v-if="!loading && pagination.total > 0"
+        class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-600"
+      >
+        <div class="flex flex-wrap items-center gap-3">
+          <span>
+            Menampilkan <strong>{{ pagination.from }}–{{ pagination.to }}</strong> dari <strong>{{ pagination.total }}</strong> paket soal
+          </span>
+          <label class="inline-flex items-center gap-1.5 text-slate-500">
+            <span>Per halaman:</span>
+            <select
+              v-model.number="filters.per_page"
+              @change="applyFilters()"
+              class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 focus:outline-none focus:border-indigo-500"
+            >
+              <option :value="15">15</option>
+              <option :value="25">25</option>
+              <option :value="50">50</option>
+              <option :value="100">100</option>
+            </select>
+          </label>
+        </div>
+
+        <div v-if="pagination.last_page > 1" class="flex items-center gap-1.5">
+          <button
+            type="button"
+            @click="goToPage(pagination.current_page - 1)"
+            :disabled="pagination.current_page <= 1"
+            class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-slate-700 transition cursor-pointer"
+          >
+            &laquo; Sebelumnya
+          </button>
+          <span class="px-2.5 py-1 font-semibold text-slate-700">
+            Halaman {{ pagination.current_page }} / {{ pagination.last_page }}
+          </span>
+          <button
+            type="button"
+            @click="goToPage(pagination.current_page + 1)"
+            :disabled="pagination.current_page >= pagination.last_page"
+            class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-slate-700 transition cursor-pointer"
+          >
+            Berikutnya &raquo;
+          </button>
+        </div>
       </div>
     </div>
 
@@ -653,8 +759,22 @@ const filters = reactive({
   subject_id: '',
   class_room_id: '',
   status_kurikulum: '',
-  search: ''
+  search: '',
+  page: 1,
+  per_page: 25
 });
+
+const pagination = reactive({
+  current_page: 1,
+  last_page: 1,
+  total: 0,
+  from: 0,
+  to: 0
+});
+
+const hasActiveFilters = computed(() =>
+  Boolean(filters.status_kurikulum || filters.subject_id || filters.class_room_id || filters.search)
+);
 
 const getPackageTypeBadges = (pkg) => {
   if (!pkg) return '-';
@@ -720,7 +840,13 @@ const fetchPackages = async () => {
     const res = await api.get('/admin/exam-reviews', filters);
     const d = res.data || res;
     if (res.status === 'success' || d.status === 'success') {
-      packages.value = d.data?.data || d.data || [];
+      const paginator = res.data && !Array.isArray(res.data) ? res.data : (d.data && !Array.isArray(d.data) ? d.data : null);
+      packages.value = paginator?.data || d.data || [];
+      pagination.current_page = Number(paginator?.current_page || 1);
+      pagination.last_page = Number(paginator?.last_page || 1);
+      pagination.total = Number(paginator?.total ?? packages.value.length);
+      pagination.from = Number(paginator?.from ?? (packages.value.length ? 1 : 0));
+      pagination.to = Number(paginator?.to ?? packages.value.length);
       if (d.summary || res.summary) {
         Object.assign(summary, d.summary || res.summary);
       }
@@ -730,6 +856,41 @@ const fetchPackages = async () => {
   } finally {
     loading.value = false;
   }
+};
+
+const applyFilters = (resetPage = true) => {
+  if (resetPage) {
+    filters.page = 1;
+  }
+  fetchPackages();
+};
+
+const selectStatusCard = (status) => {
+  filters.status_kurikulum = status === ''
+    ? ''
+    : (filters.status_kurikulum === status ? '' : status);
+  applyFilters(true);
+};
+
+const clearNonStatusFilters = () => {
+  filters.subject_id = '';
+  filters.class_room_id = '';
+  filters.search = '';
+  applyFilters(true);
+};
+
+const resetAllFilters = () => {
+  filters.status_kurikulum = '';
+  filters.subject_id = '';
+  filters.class_room_id = '';
+  filters.search = '';
+  applyFilters(true);
+};
+
+const goToPage = (page) => {
+  if (page < 1 || page > pagination.last_page || page === pagination.current_page) return;
+  filters.page = page;
+  fetchPackages();
 };
 
 const openReviewDrawer = async (packageId) => {

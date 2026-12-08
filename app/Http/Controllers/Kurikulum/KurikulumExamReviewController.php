@@ -97,8 +97,13 @@ class KurikulumExamReviewController extends Controller
             });
         }
 
-        // Summary cards calculation
-        $baseStats = ExamPackage::query();
+        // Summary cards calculation (sync scope with reviewable exam packages)
+        $baseStats = ExamPackage::when(ExamPackage::hasSplitColumns(), function ($q) {
+            $q->where(function ($sub) {
+                $sub->whereNull('package_scope')
+                    ->orWhere('package_scope', '!=', 'correction_only');
+            });
+        });
         if ($request->filled('academic_year_id')) {
             $baseStats->where('academic_year_id', $request->academic_year_id);
         }
@@ -114,9 +119,11 @@ class KurikulumExamReviewController extends Controller
             'revision_needed' => (clone $baseStats)->where('status_kurikulum', 'revision_needed')->count(),
         ];
 
+        $perPage = min(max($request->integer('per_page', 25), 10), 100);
+
         $packages = $query->orderByRaw("FIELD(status_kurikulum, 'submitted', 'revision_needed', 'draft', 'approved')")
             ->orderBy('updated_at', 'desc')
-            ->paginate($request->integer('per_page', 15));
+            ->paginate($perPage);
 
         return response()->json([
             'status' => 'success',
