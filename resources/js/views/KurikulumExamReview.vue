@@ -95,6 +95,43 @@
 
     <!-- Filters -->
     <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-2 text-xs text-slate-600">
+          <Lock class="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <span class="font-bold text-slate-700">Kunci Jenis Ujian (untuk Guru):</span>
+          <span class="text-[11px] text-slate-500 hidden sm:inline">Kunci ASTS saat periode ASAS agar guru tidak salah membuat/mengubah paket.</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            v-for="t in quickLockTypes"
+            :key="'k-lock-' + t.value"
+            type="button"
+            :disabled="togglingPolicy"
+            @click="quickToggleExamTypeLock(t.value)"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer disabled:opacity-50"
+            :class="isExamTypeLocked(t.value)
+              ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+              : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'"
+          >
+            <Lock v-if="isExamTypeLocked(t.value)" class="w-3 h-3 text-rose-600" />
+            <Unlock v-else class="w-3 h-3 text-slate-400" />
+            <span>{{ isExamTypeLocked(t.value) ? `${t.short}: Terkunci` : `Kunci ${t.short}` }}</span>
+          </button>
+          <select
+            :value="assessmentPolicy.active_exam_type"
+            :disabled="togglingPolicy"
+            @change="updateActiveExamPeriod($event.target.value)"
+            class="bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-1 text-[11px] font-bold text-emerald-800 focus:outline-none"
+            title="Atur periode ujian aktif default untuk guru dan review kurikulum"
+          >
+            <option value="">Periode Aktif: Semua</option>
+            <option v-for="t in quickLockTypes" :key="'k-act-' + t.value" :value="t.value">
+              Periode Aktif: {{ t.short }}
+            </option>
+          </select>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div>
           <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Jenis Ujian</label>
@@ -731,12 +768,27 @@ import {
   Clock,
   AlertCircle,
   CheckCircle2,
-  X
+  X,
+  Lock,
+  Unlock
 } from 'lucide-vue-next';
 
 const toast = useToast();
 const loading = ref(false);
 const packages = ref([]);
+const togglingPolicy = ref(false);
+const assessmentPolicy = reactive({
+  locked_exam_types: [],
+  active_exam_type: '',
+});
+const quickLockTypes = [
+  { value: 'sts', short: 'ASTS' },
+  { value: 'sas', short: 'ASAS' },
+  { value: 'uh', short: 'UH' },
+  { value: 'pat', short: 'PAT' },
+  { value: 'am', short: 'AM' },
+];
+const isExamTypeLocked = (type) => (assessmentPolicy.locked_exam_types || []).includes(type);
 const openPrintMenuId = ref(null);
 const printMenuStyle = ref({});
 
@@ -983,6 +1035,11 @@ const fetchPackages = async () => {
       if (d.summary || res.summary) {
         Object.assign(summary, d.summary || res.summary);
       }
+      const policy = res.assessment_policy || d.assessment_policy;
+      if (policy) {
+        assessmentPolicy.locked_exam_types = Array.isArray(policy.locked_exam_types) ? policy.locked_exam_types : [];
+        assessmentPolicy.active_exam_type = policy.active_exam_type || '';
+      }
     }
   } catch (err) {
     console.error('Error fetching packages for review:', err);
@@ -1137,12 +1194,66 @@ const isKeySelected = (correctAnswer, key) => {
   return correctAnswer.toString().split(',').map(k => k.trim()).includes(key);
 };
 
+const quickToggleExamTypeLock = async (examType) => {
+  togglingPolicy.value = true;
+  try {
+    const res = await api.post('/admin/exam-corrections/toggle-type-lock', { exam_type: examType });
+    const data = res?.data?.data || res?.data || res;
+    assessmentPolicy.locked_exam_types = Array.isArray(data?.locked_exam_types) ? data.locked_exam_types : [];
+    assessmentPolicy.active_exam_type = data?.active_exam_type || '';
+    const lbl = quickLockTypes.find((t) => t.value === examType)?.short || examType.toUpperCase();
+    toast.success(isExamTypeLocked(examType) ? `${lbl} berhasil dikunci untuk guru.` : `Kunci ${lbl} berhasil dibuka.`);
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'Gagal mengubah kunci jenis ujian.');
+  } finally {
+    togglingPolicy.value = false;
+  }
+};
+
+const updateActiveExamPeriod = async (activeType) => {
+  togglingPolicy.value = true;
+  try {
+    const res = await api.post('/admin/exam-corrections/toggle-type-lock', {
+      active_exam_type: activeType || null,
+      update_active: true,
+    });
+    const data = res?.data?.data || res?.data || res;
+    assessmentPolicy.locked_exam_types = Array.isArray(data?.locked_exam_types) ? data.locked_exam_types : [];
+    assessmentPolicy.active_exam_type = data?.active_exam_type || '';
+    if (activeType) {
+      filters.exam_type = activeType;
+      applyFilters(true);
+    }
+    toast.success(activeType ? `Periode aktif diatur ke ${activeType.toUpperCase()}.` : 'Periode aktif diatur bebas.');
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'Gagal mengubah periode aktif.');
+  } finally {
+    togglingPolicy.value = false;
+  }
+};
+
+const fetchAssessmentPolicy = async () => {
+  try {
+    const res = await api.get('/admin/exam-corrections/settings');
+    const sData = res?.data?.data || res?.data || res;
+    if (sData) {
+      assessmentPolicy.locked_exam_types = Array.isArray(sData.locked_exam_types) ? sData.locked_exam_types : [];
+      assessmentPolicy.active_exam_type = sData.active_exam_type || '';
+      if (assessmentPolicy.active_exam_type && !filters.exam_type) {
+        filters.exam_type = assessmentPolicy.active_exam_type;
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load exam policy:', err);
+  }
+};
+
 onMounted(async () => {
   document.addEventListener('click', handleDocumentClick);
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('scroll', closePrintMenu, true);
   window.addEventListener('resize', closePrintMenu);
-  await fetchOptions();
+  await Promise.all([fetchOptions(), fetchAssessmentPolicy()]);
   await fetchPackages();
 });
 

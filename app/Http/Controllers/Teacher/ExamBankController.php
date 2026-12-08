@@ -28,6 +28,17 @@ class ExamBankController extends Controller
         return Teacher::resolveForUser($request->user());
     }
 
+    private function rejectIfExamTypeLocked(Request $request, ?string $examType)
+    {
+        if ($msg = ExamPackage::assertExamTypeUnlockedForTeacher($examType, $request)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $msg,
+            ], 422);
+        }
+        return null;
+    }
+
     /**
      * Get list of exam packages for teacher (or all for admin/kurikulum).
      */
@@ -176,6 +187,7 @@ class ExamBankController extends Controller
 
         $academicYears = AcademicYear::orderBy('id', 'desc')->get();
         $activeYear = AcademicYear::where('is_active', true)->first() ?? $academicYears->first();
+        $policy = ExamPackage::getAssessmentPolicy();
 
         return response()->json([
             'status' => 'success',
@@ -185,6 +197,8 @@ class ExamBankController extends Controller
                 'subjects' => $subjects,
                 'academic_years' => $academicYears,
                 'active_year' => $activeYear,
+                'locked_exam_types' => $policy['locked_exam_types'],
+                'active_exam_type' => $policy['active_exam_type'],
                 'exam_types' => [
                     ['value' => 'sts', 'label' => 'ASTS (Asesmen Sumatif Tengah Semester)'],
                     ['value' => 'sas', 'label' => 'ASAS (Asesmen Sumatif Akhir Semester / SAS)'],
@@ -247,6 +261,10 @@ class ExamBankController extends Controller
             'correction_class_ids' => 'nullable|array',
             'correction_class_ids.*' => 'exists:classes,id',
         ]);
+
+        if ($resp = $this->rejectIfExamTypeLocked($request, $validated['exam_type'] ?? null)) {
+            return $resp;
+        }
 
         $teacherId = null;
         if ($isPrivileged && $request->filled('teacher_id')) {
@@ -544,6 +562,13 @@ class ExamBankController extends Controller
             'target_grade' => 'nullable|string|max:10',
         ]);
 
+        if ($resp = $this->rejectIfExamTypeLocked($request, $package->exam_type)) {
+            return $resp;
+        }
+        if (!empty($validated['exam_type']) && ($resp = $this->rejectIfExamTypeLocked($request, $validated['exam_type']))) {
+            return $resp;
+        }
+
         $package->update($validated);
 
         // Adjust questions count if total_questions increased
@@ -586,6 +611,10 @@ class ExamBankController extends Controller
         $package = ExamPackage::findOrFail($id);
         $this->authorizePackageAccess($request, $package);
 
+        if ($resp = $this->rejectIfExamTypeLocked($request, $package->exam_type)) {
+            return $resp;
+        }
+
         if ($package->status_kurikulum === 'approved') {
             return response()->json([
                 'status' => 'error',
@@ -621,6 +650,10 @@ class ExamBankController extends Controller
     {
         $package = ExamPackage::findOrFail($id);
         $this->authorizePackageAccess($request, $package);
+
+        if ($resp = $this->rejectIfExamTypeLocked($request, $package->exam_type)) {
+            return $resp;
+        }
 
         $validated = $request->validate([
             'questions' => 'required|array|min:1',
@@ -752,6 +785,10 @@ class ExamBankController extends Controller
         $package = ExamPackage::findOrFail($id);
         $this->authorizePackageAccess($request, $package);
 
+        if ($resp = $this->rejectIfExamTypeLocked($request, $package->exam_type)) {
+            return $resp;
+        }
+
         $request->validate([
             'image' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:5120'
         ]);
@@ -779,6 +816,10 @@ class ExamBankController extends Controller
     {
         $package = ExamPackage::findOrFail($id);
         $this->authorizePackageAccess($request, $package);
+
+        if ($resp = $this->rejectIfExamTypeLocked($request, $package->exam_type)) {
+            return $resp;
+        }
 
         $validated = $request->validate([
             'url' => 'required|url|max:2048',
@@ -957,6 +998,10 @@ class ExamBankController extends Controller
         $package = ExamPackage::with('questions')->findOrFail($id);
         $this->authorizePackageAccess($request, $package);
 
+        if ($resp = $this->rejectIfExamTypeLocked($request, $package->exam_type)) {
+            return $resp;
+        }
+
         $questionsCount = $package->questions->count();
         if ($questionsCount === 0) {
             return response()->json([
@@ -1123,6 +1168,10 @@ class ExamBankController extends Controller
     {
         $package = ExamPackage::findOrFail($id);
         $this->authorizePackageAccess($request, $package);
+
+        if ($resp = $this->rejectIfExamTypeLocked($request, $package->exam_type)) {
+            return $resp;
+        }
 
         $request->validate([
             'file' => 'required|file|mimes:xlsx,xls|max:5120'
@@ -1369,6 +1418,10 @@ class ExamBankController extends Controller
     {
         $package = ExamPackage::findOrFail($id);
         $this->authorizePackageAccess($request, $package);
+
+        if ($resp = $this->rejectIfExamTypeLocked($request, $package->exam_type)) {
+            return $resp;
+        }
 
         $validated = $request->validate([
             'mode' => 'required|in:merge,replace',

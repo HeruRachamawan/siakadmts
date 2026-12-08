@@ -23,6 +23,17 @@ class ExamCorrectionController extends Controller
         return Teacher::resolveForUser($request->user());
     }
 
+    private function rejectIfExamTypeLocked(Request $request, ?string $examType)
+    {
+        if ($msg = ExamPackage::assertExamTypeUnlockedForTeacher($examType, $request)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $msg,
+            ], 422);
+        }
+        return null;
+    }
+
     /**
      * Get metadata options (all classes, teacher subjects, active academic year, settings).
      */
@@ -87,6 +98,7 @@ class ExamCorrectionController extends Controller
         // Settings
         $rawSettings = \App\Models\Setting::where('key', 'exam_correction_settings')->value('value');
         $settings = $rawSettings ? json_decode($rawSettings, true) : null;
+        $policy = ExamPackage::getAssessmentPolicy();
 
         return response()->json([
             'status' => 'success',
@@ -95,6 +107,8 @@ class ExamCorrectionController extends Controller
                 'subjects' => $subjects,
                 'active_academic_year' => $activeYear,
                 'settings' => $settings,
+                'locked_exam_types' => $policy['locked_exam_types'],
+                'active_exam_type' => $policy['active_exam_type'],
             ]
         ]);
     }
@@ -248,6 +262,9 @@ class ExamCorrectionController extends Controller
         }
 
         $master = ExamPackage::findOrFail($validated['source_package_id']);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $master->exam_type)) {
+            return $resp;
+        }
         $teacher = $this->getTeacher($request);
         $teacherId = $teacher ? $teacher->id : ($request->user()->teacher_id ?? $master->teacher_id);
 
@@ -277,6 +294,9 @@ class ExamCorrectionController extends Controller
         }
 
         $master = ExamPackage::findOrFail($id);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $master->exam_type)) {
+            return $resp;
+        }
         $user = $request->user();
         $teacher = $this->getTeacher($request);
         $isPrivileged = in_array($user->role, ['admin', 'operator', 'kurikulum', 'kepala_sekolah']);
@@ -366,6 +386,10 @@ class ExamCorrectionController extends Controller
             'type_order' => 'nullable|array',
             'type_order.*' => 'nullable|string|in:pg,pg_complex,true_false,agree_disagree,matching,short_answer,essay',
         ]);
+
+        if ($resp = $this->rejectIfExamTypeLocked($request, $validated['exam_type'] ?? null)) {
+            return $resp;
+        }
 
         $teacherId = $teacher ? $teacher->id : ($request->user()->teacher_id ?? 1);
 
@@ -603,6 +627,13 @@ class ExamCorrectionController extends Controller
             if ($validated['exam_type'] === 'asas') $validated['exam_type'] = 'sas';
         }
 
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
+        if (!empty($validated['exam_type']) && ($resp = $this->rejectIfExamTypeLocked($request, $validated['exam_type']))) {
+            return $resp;
+        }
+
         $weightsOrKkmChanged = abs(floatval($exam->kkm) - floatval($validated['kkm'])) > 0.001 ||
                                abs(floatval($exam->pg_weight) - floatval($validated['pg_weight'])) > 0.001 ||
                                abs(floatval($exam->essay_weight) - floatval($validated['essay_weight'])) > 0.001;
@@ -623,9 +654,12 @@ class ExamCorrectionController extends Controller
     /**
      * Delete exam package.
      */
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
         $exam = ExamPackage::findOrFail($id);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
         $exam->delete();
 
         return response()->json([
@@ -708,6 +742,9 @@ class ExamCorrectionController extends Controller
     public function saveKeys(Request $request, $id)
     {
         $exam = ExamPackage::with('questions')->findOrFail($id);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
 
         $request->validate([
             'questions' => 'nullable|array',

@@ -94,6 +94,51 @@ class ExamPackage extends Model
         return asset('storage/' . $clean);
     }
 
+    public static function getAssessmentPolicy(): array
+    {
+        $raw = Setting::where('key', 'exam_correction_settings')->value('value');
+        $saved = $raw ? (json_decode($raw, true) ?: []) : [];
+        $locked = array_values(array_unique(array_filter(
+            is_array($saved['locked_exam_types'] ?? null) ? $saved['locked_exam_types'] : [],
+            fn($t) => is_string($t) && $t !== ''
+        )));
+        $activeType = is_string($saved['active_exam_type'] ?? null) ? $saved['active_exam_type'] : '';
+
+        return [
+            'locked_exam_types' => $locked,
+            'active_exam_type' => $activeType,
+        ];
+    }
+
+    public static function isExamTypeLocked(?string $examType): bool
+    {
+        if (!$examType) {
+            return false;
+        }
+        $policy = static::getAssessmentPolicy();
+        return in_array($examType, $policy['locked_exam_types'], true);
+    }
+
+    public static function assertExamTypeUnlockedForTeacher(?string $examType, $request = null): ?string
+    {
+        if ($request && Teacher::isPrivilegedRequest($request)) {
+            return null;
+        }
+        if ($examType && static::isExamTypeLocked($examType)) {
+            $labelMap = [
+                'sts' => 'ASTS',
+                'sas' => 'ASAS',
+                'uh' => 'UH / Formatif',
+                'pat' => 'ASAT / PAT',
+                'am' => 'Asesmen Madrasah (AM)',
+                'quiz' => 'Kuis / Latihan',
+            ];
+            $label = $labelMap[$examType] ?? strtoupper($examType);
+            return "Jenis ujian {$label} sedang dikunci oleh Kurikulum. Pilih jenis ujian yang aktif atau hubungi bagian Kurikulum.";
+        }
+        return null;
+    }
+
     public function sourcePackage()
     {
         return $this->belongsTo(ExamPackage::class, 'source_package_id');

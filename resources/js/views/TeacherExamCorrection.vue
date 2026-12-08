@@ -111,6 +111,19 @@
       </button>
     </div>
 
+    <!-- Locked Exam Type Notice for Teachers -->
+    <div v-if="!activeExam && lockedExamTypes.length > 0" class="flex items-start gap-2.5 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+      <Lock class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+      <div>
+        <strong>Periode Ujian Terkunci:</strong> Jenis ujian
+        <span class="font-bold uppercase">{{ lockedExamTypes.map(t => examTypeLabel(t)).join(', ') }}</span>
+        saat ini <strong>dikunci oleh Kurikulum</strong> agar tidak salah memilih paket ujian (paket lama tetap dapat dibuka &amp; diekspor).
+        <span v-if="activeExamType" class="ml-1">
+          Periode aktif saat ini: <strong class="text-teal-800 uppercase">{{ examTypeLabel(activeExamType) }}</strong>.
+        </span>
+      </div>
+    </div>
+
     <!-- MAIN VIEW 1: Exam List Table -->
     <div v-if="!activeExam" class="bg-white rounded-2xl sm:rounded-[2rem] p-3.5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
       <!-- Filter Controls -->
@@ -264,6 +277,9 @@
                   <span v-if="exam.source_package_id" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Terhubung dengan Master Bank Soal">
                     🔗 Bank Soal
                   </span>
+                  <span v-if="isExamTypeLocked(exam.exam_type)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200" title="Jenis ujian dikunci oleh Kurikulum">
+                    <Lock class="w-3 h-3" /> Dikunci Kurikulum
+                  </span>
                 </div>
 
                 <span class="text-[10px] font-mono text-slate-400 font-semibold bg-slate-50 px-2 py-0.5 rounded border border-slate-150">
@@ -325,7 +341,7 @@
             </button>
 
             <button
-              v-if="exam.target_grade && exam.package_scope !== 'correction_only'"
+              v-if="exam.target_grade && exam.package_scope !== 'correction_only' && !isExamTypeLocked(exam.exam_type)"
               @click="openSplitGlobalModal(exam)"
               title="Pecah Paket Global ke Kelas Terpisah (mis. 9A & 9B)"
               class="px-2.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer border border-indigo-200 shadow-2xs"
@@ -335,6 +351,7 @@
             </button>
 
             <button
+              v-if="!isExamTypeLocked(exam.exam_type)"
               @click="openEditExam(exam)"
               title="Edit Informasi Paket Ujian"
               class="p-2 bg-white hover:bg-amber-50 text-amber-600 rounded-xl text-xs transition-colors flex items-center justify-center cursor-pointer border border-slate-200 shadow-2xs"
@@ -351,6 +368,7 @@
             </button>
 
             <button
+              v-if="!isExamTypeLocked(exam.exam_type)"
               @click="confirmDelete(exam)"
               title="Hapus Paket Ujian"
               class="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs transition-colors flex items-center justify-center cursor-pointer border border-rose-200 shadow-2xs"
@@ -428,7 +446,7 @@
                   </button>
 
                   <button
-                    v-if="exam.target_grade && exam.package_scope !== 'correction_only'"
+                    v-if="exam.target_grade && exam.package_scope !== 'correction_only' && !isExamTypeLocked(exam.exam_type)"
                     @click="openSplitGlobalModal(exam)"
                     title="Pecah Paket Global ke Kelas Terpisah (mis. 9A & 9B)"
                     class="px-2 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
@@ -438,6 +456,7 @@
                   </button>
 
                   <button
+                    v-if="!isExamTypeLocked(exam.exam_type)"
                     @click="openEditExam(exam)"
                     title="Edit Informasi Paket Ujian"
                     class="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-600 hover:text-amber-700 border border-amber-200/60 rounded-xl transition-colors cursor-pointer"
@@ -454,6 +473,7 @@
                   </button>
 
                   <button
+                    v-if="!isExamTypeLocked(exam.exam_type)"
                     @click="confirmDelete(exam)"
                     title="Hapus Paket Ujian"
                     class="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl transition-colors cursor-pointer"
@@ -485,6 +505,9 @@
               <h2 class="text-base sm:text-lg font-black text-slate-800 font-lexend truncate">{{ activeExam.title }}</h2>
               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-teal-50 text-teal-700 border border-teal-100 flex-shrink-0">
                 {{ examTypeLabel(activeExam.exam_type) }}
+              </span>
+              <span v-if="isExamTypeLocked(activeExam.exam_type)" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200 flex-shrink-0">
+                <Lock class="w-3 h-3" /> Dikunci Kurikulum
               </span>
             </div>
             <p class="text-xs text-slate-400 font-medium leading-relaxed mt-0.5">
@@ -932,7 +955,15 @@
               <span>Sinkronkan otomatis rasio bobot Objektif : Uraian ke total poin butir saat simpan</span>
             </label>
           </div>
+          <span
+            v-if="isExamTypeLocked(activeExam?.exam_type)"
+            class="px-5 py-3 bg-rose-50 text-rose-700 border border-rose-200 font-bold rounded-2xl text-xs flex items-center gap-2 shrink-0"
+          >
+            <Lock class="w-4 h-4" />
+            <span>Kunci Jawaban Dikunci Kurikulum</span>
+          </span>
           <button
+            v-else
             @click="saveAnswerKeys"
             :disabled="savingKeys"
             class="px-8 py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-2xl text-xs transition-all shadow-md shadow-teal-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
@@ -2029,13 +2060,13 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="space-y-1.5">
               <label class="block text-xs font-black text-slate-700 uppercase tracking-wider">Jenis Ujian *</label>
-              <select v-model="examForm.exam_type" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-teal-400">
-                <option value="uh">Penilaian Harian (UH)</option>
-                <option value="sts">Asesmen Sumatif Tengah Semester (ASTS)</option>
-                <option value="sas">Asesmen Sumatif Akhir Semester (ASAS)</option>
-                <option value="pat">Penilaian Akhir Tahun (PAT)</option>
-                <option value="am">Asesmen Madrasah (AM)</option>
-                <option value="quiz">Kuis / Latihan</option>
+              <select v-model="examForm.exam_type" required :disabled="isEditingExam && isExamTypeLocked(examForm.exam_type)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-teal-400 disabled:opacity-60">
+                <option value="uh" :disabled="isExamTypeLocked('uh')">Penilaian Harian (UH){{ isExamTypeLocked('uh') ? ' (🔒 Dikunci Kurikulum)' : '' }}</option>
+                <option value="sts" :disabled="isExamTypeLocked('sts')">Asesmen Sumatif Tengah Semester (ASTS){{ isExamTypeLocked('sts') ? ' (🔒 Dikunci Kurikulum)' : '' }}</option>
+                <option value="sas" :disabled="isExamTypeLocked('sas')">Asesmen Sumatif Akhir Semester (ASAS){{ isExamTypeLocked('sas') ? ' (🔒 Dikunci Kurikulum)' : '' }}</option>
+                <option value="pat" :disabled="isExamTypeLocked('pat')">Penilaian Akhir Tahun (PAT){{ isExamTypeLocked('pat') ? ' (🔒 Dikunci Kurikulum)' : '' }}</option>
+                <option value="am" :disabled="isExamTypeLocked('am')">Asesmen Madrasah (AM){{ isExamTypeLocked('am') ? ' (🔒 Dikunci Kurikulum)' : '' }}</option>
+                <option value="quiz" :disabled="isExamTypeLocked('quiz')">Kuis / Latihan{{ isExamTypeLocked('quiz') ? ' (🔒 Dikunci Kurikulum)' : '' }}</option>
               </select>
             </div>
 
@@ -3821,10 +3852,11 @@
               <button
                 type="button"
                 @click="pullGlobalPackage(pkg)"
-                :disabled="pullingPackageId === pkg.id || !(pullClassSelections[pkg.id]?.length)"
-                class="px-3.5 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs whitespace-nowrap transition cursor-pointer shadow-2xs"
+                :disabled="isExamTypeLocked(pkg.exam_type) || pullingPackageId === pkg.id || !(pullClassSelections[pkg.id]?.length)"
+                class="px-3.5 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs whitespace-nowrap transition cursor-pointer shadow-2xs"
               >
-                {{ pullingPackageId === pkg.id ? 'Menarik...' : 'Tarik ke Kelas Terpilih' }}
+                <span v-if="isExamTypeLocked(pkg.exam_type)">🔒 Dikunci Kurikulum</span>
+                <span v-else>{{ pullingPackageId === pkg.id ? 'Menarik...' : 'Tarik ke Kelas Terpilih' }}</span>
               </button>
             </div>
           </div>
@@ -3923,7 +3955,8 @@ import {
   LayoutGrid,
   List,
   Layers,
-  Calendar
+  Calendar,
+  Lock
 } from 'lucide-vue-next';
 
 const toast = useToast();
@@ -3935,6 +3968,19 @@ const classes = ref([]);
 const subjects = ref([]);
 const activeAcademicYear = ref(null);
 const examCorrectionSettings = ref(null);
+const lockedExamTypes = ref([]);
+const activeExamType = ref('');
+const isExamTypeLocked = (type) => lockedExamTypes.value.includes(type);
+const getDefaultUnlockedCorrectionType = () => {
+  if (activeExamType.value && !isExamTypeLocked(activeExamType.value)) {
+    return activeExamType.value;
+  }
+  const preferred = ['uh', 'sas', 'sts', 'pat', 'am', 'quiz'];
+  for (const t of preferred) {
+    if (!isExamTypeLocked(t)) return t;
+  }
+  return 'sas';
+};
 
 const selectedGradeKey = computed(() => {
   const foundClass = classes.value.find(c => c.id == examForm.class_room_id);
@@ -5448,6 +5494,8 @@ async function fetchMeta() {
     classes.value = optData.classes || [];
     subjects.value = optData.subjects || [];
     activeAcademicYear.value = optData.active_academic_year || null;
+    lockedExamTypes.value = Array.isArray(optData.locked_exam_types) ? optData.locked_exam_types : [];
+    activeExamType.value = optData.active_exam_type || '';
 
     if (optData.settings) {
       examCorrectionSettings.value = optData.settings;
@@ -5721,7 +5769,7 @@ function openCreateModal() {
   examForm.class_room_id = classWithStudents?.id || '';
   const firstSubj = subjects.value[0];
   examForm.subject_id = firstSubj?.id || '';
-  examForm.exam_type = 'uh';
+  examForm.exam_type = getDefaultUnlockedCorrectionType();
   examForm.semester = 'ganjil';
   examForm.pg_count = 20;
   examForm.pg_point = 1;

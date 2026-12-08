@@ -214,10 +214,7 @@ class AdminExamCorrectionController extends Controller
         ]);
     }
 
-    /**
-     * Get exam correction master settings for Super Admin & Kurikulum.
-     */
-    public function getSettings()
+    private function buildMergedSettings(): array
     {
         $defaultSettings = [
             'default_kkm' => 75,
@@ -230,6 +227,8 @@ class AdminExamCorrectionController extends Controller
             'is_correction_open' => true,
             'correction_deadline' => null,
             'allow_direct_sync' => true,
+            'locked_exam_types' => [],
+            'active_exam_type' => '',
         ];
 
         $raw = \App\Models\Setting::where('key', 'exam_correction_settings')->value('value');
@@ -241,9 +240,25 @@ class AdminExamCorrectionController extends Controller
         if (!isset($saved['default_kkm_8'])) $settings['default_kkm_8'] = $settings['default_kkm'];
         if (!isset($saved['default_kkm_9'])) $settings['default_kkm_9'] = $settings['default_kkm'];
 
+        $settings['locked_exam_types'] = array_values(array_unique(array_filter(
+            is_array($settings['locked_exam_types'] ?? null) ? $settings['locked_exam_types'] : [],
+            fn($t) => is_string($t) && in_array($t, ['uh', 'sts', 'sas', 'pat', 'am', 'quiz'], true)
+        )));
+        $settings['active_exam_type'] = in_array($settings['active_exam_type'] ?? '', ['uh', 'sts', 'sas', 'pat', 'am', 'quiz'], true)
+            ? $settings['active_exam_type']
+            : '';
+
+        return $settings;
+    }
+
+    /**
+     * Get exam correction master settings for Super Admin & Kurikulum.
+     */
+    public function getSettings()
+    {
         return response()->json([
             'status' => 'success',
-            'data' => $settings
+            'data' => $this->buildMergedSettings()
         ]);
     }
 
@@ -263,11 +278,17 @@ class AdminExamCorrectionController extends Controller
             'is_correction_open' => 'required|boolean',
             'correction_deadline' => 'nullable|string',
             'allow_direct_sync' => 'required|boolean',
+            'locked_exam_types' => 'nullable|array',
+            'locked_exam_types.*' => 'string|in:uh,sts,sas,pat,am,quiz',
+            'active_exam_type' => 'nullable|string|in:uh,sts,sas,pat,am,quiz',
         ]);
 
         if (empty($validated['default_kkm'])) {
             $validated['default_kkm'] = round(($validated['default_kkm_7'] + $validated['default_kkm_8'] + $validated['default_kkm_9']) / 3, 1);
         }
+
+        $validated['locked_exam_types'] = array_values(array_unique($validated['locked_exam_types'] ?? []));
+        $validated['active_exam_type'] = $validated['active_exam_type'] ?? '';
 
         \App\Models\Setting::updateOrCreate(
             ['key' => 'exam_correction_settings'],
@@ -278,6 +299,68 @@ class AdminExamCorrectionController extends Controller
             'status' => 'success',
             'message' => 'Pengaturan modul asesmen & koreksi berhasil disimpan!',
             'data' => $validated
+        ]);
+    }
+
+    /**
+     * Quick toggle lock/unlock for a specific exam_type or update active exam period.
+     */
+    public function toggleTypeLock(Request $request)
+    {
+        $validated = $request->validate([
+            'exam_type' => 'nullable|string|in:uh,sts,sas,pat,am,quiz',
+            'locked' => 'nullable|boolean',
+            'active_exam_type' => 'nullable|string|in:uh,sts,sas,pat,am,quiz',
+            'update_active' => 'nullable|boolean',
+        ]);
+
+        $settings = $this->buildMergedSettings();
+        $lockedTypes = $settings['locked_exam_types'] ?? [];
+
+        if (!empty($validated['exam_type'])) {
+            $targetType = $validated['exam_type'];
+            $currentlyLocked = in_array($targetType, $lockedTypes, true);
+            $shouldLock = array_key_exists('locked', $validated) && $validated['locked'] !== null
+                ? (bool) $validated['locked']
+                : !$currentlyLocked;
+
+            if ($shouldLock && !$currentlyLocked) {
+                $lockedTypes[] = $targetType;
+            } elseif (!$shouldLock) {
+                $lockedTypes = array_values(array_filter($lockedTypes, fn($t) => $t !== $targetType));
+            }
+            $settings['locked_exam_types'] = array_values(array_unique($lockedTypes));
+
+            // If locking the currently active exam type, clear active_exam_type unless explicitly set
+            if ($shouldLock && ($settings['active_exam_type'] ?? '') === $targetType && !$request->boolean('update_active')) {
+                $settings['active_exam_type'] = '';
+            }
+        }
+
+        if ($request->boolean('update_active')) {
+            $newActive = $validated['active_exam_type'] ?? '';
+            $settings['active_exam_type'] = $newActive;
+            // Ensure active exam type is unlocked automatically when chosen as active period
+            if ($newActive !== '') {
+                $settings['locked_exam_types'] = array_values(array_filter(
+                    $settings['locked_exam_types'],
+                    fn($t) => $t !== $newActive
+                ));
+            }
+        }
+
+        \App\Models\Setting::updateOrCreate(
+            ['key' => 'exam_correction_settings'],
+            ['value' => json_encode($settings)]
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Pengaturan kunci periode ujian berhasil diperbarui.',
+            'data' => [
+                'locked_exam_types' => $settings['locked_exam_types'],
+                'active_exam_type' => $settings['active_exam_type'],
+            ],
         ]);
     }
 }

@@ -147,6 +147,7 @@ Route::middleware(['auth:sanctum', 'role:admin,operator,kurikulum,kepala_sekolah
     Route::get('exam-corrections/summary', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'summary']);
     Route::get('exam-corrections/settings', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'getSettings']);
     Route::post('exam-corrections/settings', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'updateSettings']);
+    Route::post('exam-corrections/toggle-type-lock', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'toggleTypeLock']);
     Route::get('exam-corrections/export-all', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'exportAll']);
     Route::delete('exam-corrections/{id}', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'destroy']);
 

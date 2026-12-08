@@ -178,6 +178,7 @@ class KurikulumExamReviewController extends Controller
         return response()->json([
             'status' => 'success',
             'summary' => $summary,
+            'assessment_policy' => ExamPackage::getAssessmentPolicy(),
             'data' => $packages
         ]);
     }
