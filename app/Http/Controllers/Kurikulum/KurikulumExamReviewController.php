@@ -21,13 +21,19 @@ class KurikulumExamReviewController extends Controller
      */
     public function index(Request $request)
     {
+        $withRelations = ['classRoom', 'subject', 'academicYear', 'teacher.user', 'reviewedBy'];
+        if (ExamPackage::hasSplitColumns()) {
+            $withRelations[] = 'correctionChildren:id,source_package_id,class_room_id,teacher_id';
+            $withRelations[] = 'correctionChildren.classRoom:id,name';
+        }
+
         $query = ExamPackage::when(ExamPackage::hasSplitColumns(), function ($q) {
                 $q->where(function ($sub) {
                     $sub->whereNull('package_scope')
                         ->orWhere('package_scope', '!=', 'correction_only');
                 });
             })
-            ->with(['classRoom', 'subject', 'academicYear', 'teacher.user', 'reviewedBy'])
+            ->with($withRelations)
             ->withCount([
                 'questions',
                 'questions as pg_count' => function ($q) {
@@ -88,7 +94,24 @@ class KurikulumExamReviewController extends Controller
         }
 
         if ($request->filled('class_room_id')) {
-            $query->where('class_room_id', $request->class_room_id);
+            $classId = $request->class_room_id;
+            $targetClass = ClassRoom::find($classId);
+            $query->where(function ($q) use ($classId, $targetClass) {
+                $q->where('class_room_id', $classId);
+                if (ExamPackage::hasSplitColumns()) {
+                    $q->orWhereHas('correctionChildren', function ($childQ) use ($classId) {
+                        $childQ->where('class_room_id', $classId);
+                    });
+                    if ($targetClass && $targetClass->grade_level) {
+                        $q->orWhere(function ($globalQ) use ($targetClass) {
+                            $globalQ->where('target_grade', (string) $targetClass->grade_level)
+                                ->whereDoesntHave('correctionChildren');
+                        });
+                    }
+                } elseif ($targetClass && $targetClass->grade_level) {
+                    $q->orWhere('target_grade', (string) $targetClass->grade_level);
+                }
+            });
         }
 
         if ($request->filled('search')) {
@@ -164,7 +187,7 @@ class KurikulumExamReviewController extends Controller
      */
     public function show($id)
     {
-        $package = ExamPackage::with([
+        $showRelations = [
             'classRoom',
             'subject',
             'academicYear',
@@ -173,7 +196,13 @@ class KurikulumExamReviewController extends Controller
             'questions' => function ($q) {
                 $q->orderBy('question_number', 'asc');
             }
-        ])->findOrFail($id);
+        ];
+        if (ExamPackage::hasSplitColumns()) {
+            $showRelations[] = 'correctionChildren:id,source_package_id,class_room_id,teacher_id';
+            $showRelations[] = 'correctionChildren.classRoom:id,name';
+        }
+
+        $package = ExamPackage::with($showRelations)->findOrFail($id);
 
         return response()->json([
             'status' => 'success',

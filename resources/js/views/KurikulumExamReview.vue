@@ -218,8 +218,18 @@
                 <div class="text-[11px] text-slate-400">NIP: {{ pkg.teacher?.nip || '-' }}</div>
               </td>
               <td class="px-5 py-4">
-                <div class="font-semibold text-slate-700">Kelas {{ pkg.class_room?.name || (pkg.target_grade ? `${pkg.target_grade} (Global)` : '-') }}</div>
-                <div class="text-[11px] text-slate-400">{{ pkg.academic_phase || 'Fase D' }}</div>
+                <div class="font-semibold" :class="pkg.target_grade ? 'text-indigo-700' : 'text-slate-700'">
+                  {{ getPackageClassInfo(pkg).title }}
+                </div>
+                <div v-if="getPackageClassInfo(pkg).scopeLabel" class="mt-1">
+                  <span
+                    class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border"
+                    :class="getPackageClassInfo(pkg).scopeBadgeClass"
+                  >
+                    {{ getPackageClassInfo(pkg).scopeLabel }}
+                  </span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5">{{ pkg.academic_phase || 'Fase D' }}</div>
               </td>
               <td class="px-5 py-4 text-center">
                 <span class="font-bold text-slate-800">{{ pkg.questions_count }}</span>
@@ -343,7 +353,7 @@
             <div>
               <h2 class="text-base font-bold line-clamp-1">{{ activePackage.title }}</h2>
               <p class="text-xs text-slate-400">
-                Guru: {{ activePackage.teacher?.full_name || activePackage.teacher?.user?.name || activePackage.teacher?.name || '-' }} &bull; {{ activePackage.subject?.name || '-' }} &bull; Kelas {{ activePackage.class_room?.name || (activePackage.target_grade ? `${activePackage.target_grade} (Global)` : '-') }}
+                Guru: {{ activePackage.teacher?.full_name || activePackage.teacher?.user?.name || activePackage.teacher?.name || '-' }} &bull; {{ activePackage.subject?.name || '-' }} &bull; {{ getPackageHeaderClassLabel(activePackage) }}
               </p>
             </div>
           </div>
@@ -819,6 +829,85 @@ const hasActiveFilters = computed(() =>
     filters.search
   )
 );
+
+const formatClassJoin = (names) => {
+  if (!names || names.length === 0) return '';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} & ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+};
+
+const getPackageClassInfo = (pkg) => {
+  if (!pkg) {
+    return { title: 'Kelas -', scopeLabel: '', scopeBadgeClass: '' };
+  }
+
+  if (pkg.target_grade) {
+    const splitNames = Array.from(
+      new Set((pkg.correction_children || []).map((c) => c.class_room?.name).filter(Boolean))
+    ).sort();
+
+    if (splitNames.length > 0) {
+      return {
+        title: `Kelas ${pkg.target_grade} (Global)`,
+        scopeLabel: `Kelas: ${formatClassJoin(splitNames)}`,
+        scopeBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        joinedClasses: formatClassJoin(splitNames),
+      };
+    }
+
+    const gradeRombels = Array.from(
+      new Set(
+        (options.classes || [])
+          .filter((c) => String(c.grade_level) === String(pkg.target_grade))
+          .map((c) => c.name)
+          .filter(Boolean)
+      )
+    ).sort();
+
+    if (pkg.package_scope === 'bank_only') {
+      const targetText = gradeRombels.length > 0 ? formatClassJoin(gradeRombels) : `Tingkat ${pkg.target_grade}`;
+      return {
+        title: `Kelas ${pkg.target_grade} (Global)`,
+        scopeLabel: `Bank Soal (${targetText})`,
+        scopeBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+        joinedClasses: targetText,
+      };
+    }
+
+    if (gradeRombels.length > 0) {
+      const joined = formatClassJoin(gradeRombels);
+      return {
+        title: `Kelas ${pkg.target_grade} (Global)`,
+        scopeLabel: `Kelas: ${joined}`,
+        scopeBadgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        joinedClasses: joined,
+      };
+    }
+
+    return {
+      title: `Kelas ${pkg.target_grade} (Global)`,
+      scopeLabel: pkg.class_room?.name ? `Kelas: ${pkg.class_room.name}` : '',
+      scopeBadgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      joinedClasses: pkg.class_room?.name || '',
+    };
+  }
+
+  return {
+    title: `Kelas ${pkg.class_room?.name || '-'}`,
+    scopeLabel: '',
+    scopeBadgeClass: '',
+    joinedClasses: pkg.class_room?.name || '',
+  };
+};
+
+const getPackageHeaderClassLabel = (pkg) => {
+  const info = getPackageClassInfo(pkg);
+  if (pkg?.target_grade && info.joinedClasses) {
+    return `${info.title} • ${info.joinedClasses}`;
+  }
+  return info.title;
+};
 
 const getPackageTypeBadges = (pkg) => {
   if (!pkg) return '-';
