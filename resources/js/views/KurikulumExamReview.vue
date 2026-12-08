@@ -217,8 +217,8 @@
     </div>
 
     <!-- FULLSCREEN REVIEW & TELAAH DRAWER -->
-    <div v-if="activePackage" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex flex-col justify-end lg:justify-center p-0 lg:p-6 overflow-hidden">
-      <div class="bg-white w-full h-full lg:max-w-6xl lg:h-[94vh] lg:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div v-if="activePackage" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex flex-col items-center justify-end lg:justify-center p-0 lg:p-6 overflow-hidden">
+      <div class="bg-white w-full h-full lg:max-w-6xl lg:h-[94vh] lg:rounded-2xl shadow-2xl flex flex-col overflow-hidden mx-auto">
         <!-- Reviewer Header -->
         <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div class="flex items-center gap-3">
