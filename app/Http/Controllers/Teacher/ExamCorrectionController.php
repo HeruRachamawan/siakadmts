@@ -518,10 +518,14 @@ class ExamCorrectionController extends Controller
     /**
      * Show exam detail, questions & answer keys, and students list with submissions.
      */
-    public function show($id)
+    public function show(Request $request, $id)
     {
         $exam = ExamPackage::with(['classRoom', 'subject', 'academicYear', 'teacher', 'questions'])
             ->findOrFail($id);
+
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
 
         if (!$exam->academicYear) {
             $activeYear = AcademicYear::where('is_active', true)->first()
@@ -839,6 +843,9 @@ class ExamCorrectionController extends Controller
     public function gradeSubmissions(Request $request, $id)
     {
         $exam = ExamPackage::with('questions')->findOrFail($id);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
 
         $request->validate([
             'submissions' => 'required|array',
@@ -989,9 +996,12 @@ class ExamCorrectionController extends Controller
     /**
      * Reset / clear single student exam submission.
      */
-    public function resetStudentSubmission($id, $studentId)
+    public function resetStudentSubmission(Request $request, $id, $studentId)
     {
         $exam = ExamPackage::findOrFail($id);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
         ExamSubmission::where('exam_package_id', $exam->id)
             ->where('student_id', $studentId)
             ->delete();
@@ -1014,9 +1024,12 @@ class ExamCorrectionController extends Controller
     /**
      * Reset / clear all student submissions for an exam package.
      */
-    public function resetAllSubmissions($id)
+    public function resetAllSubmissions(Request $request, $id)
     {
         $exam = ExamPackage::findOrFail($id);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
         ExamSubmission::where('exam_package_id', $exam->id)->delete();
 
         // Bersihkan juga seluruh nilai di tabel rapor ASTS untuk ujian ini jika sebelumnya pernah ditarik
@@ -1219,6 +1232,9 @@ class ExamCorrectionController extends Controller
     public function syncToGrades(Request $request, $id)
     {
         $exam = ExamPackage::findOrFail($id);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
         $submissions = ExamSubmission::where('exam_package_id', $exam->id)->get();
 
         if ($submissions->isEmpty()) {
@@ -1509,6 +1525,9 @@ class ExamCorrectionController extends Controller
     public function syncToAsts(Request $request, $id)
     {
         $exam = ExamPackage::with(['classRoom', 'subject'])->findOrFail($id);
+        if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
+            return $resp;
+        }
         $semester = $request->input('semester', $exam->semester ?? 'ganjil');
         $academicYearId = $request->input('academic_year_id', $exam->academic_year_id);
 

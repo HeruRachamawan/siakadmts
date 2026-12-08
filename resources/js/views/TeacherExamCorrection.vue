@@ -334,10 +334,15 @@
           <div class="px-5 py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-2">
             <button
               @click="openExamDetail(exam.id)"
-              class="flex-1 py-2 px-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+              :disabled="isExamTypeLocked(exam.exam_type)"
+              :title="isExamTypeLocked(exam.exam_type) ? 'Jenis ujian dikunci oleh Kurikulum (tidak dapat membuka koreksi)' : 'Buka & Koreksi Ujian'"
+              :class="isExamTypeLocked(exam.exam_type)
+                ? 'flex-1 py-2 px-3 bg-slate-100 text-slate-400 border border-slate-200 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-not-allowed'
+                : 'flex-1 py-2 px-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer'"
             >
-              <Sliders class="w-3.5 h-3.5" />
-              <span>Buka & Koreksi</span>
+              <Lock v-if="isExamTypeLocked(exam.exam_type)" class="w-3.5 h-3.5" />
+              <Sliders v-else class="w-3.5 h-3.5" />
+              <span>{{ isExamTypeLocked(exam.exam_type) ? 'Dikunci Kurikulum' : 'Buka & Koreksi' }}</span>
             </button>
 
             <button
@@ -439,10 +444,15 @@
                 <div class="flex items-center justify-end gap-1.5">
                   <button
                     @click="openExamDetail(exam.id)"
-                    class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+                    :disabled="isExamTypeLocked(exam.exam_type)"
+                    :title="isExamTypeLocked(exam.exam_type) ? 'Jenis ujian dikunci oleh Kurikulum (tidak dapat membuka koreksi)' : 'Buka & Koreksi Ujian'"
+                    :class="isExamTypeLocked(exam.exam_type)
+                      ? 'px-3 py-1.5 bg-slate-100 text-slate-400 border border-slate-200 font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-not-allowed'
+                      : 'px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer'"
                   >
-                    <Sliders class="w-3.5 h-3.5" />
-                    <span>Buka & Koreksi</span>
+                    <Lock v-if="isExamTypeLocked(exam.exam_type)" class="w-3.5 h-3.5" />
+                    <Sliders v-else class="w-3.5 h-3.5" />
+                    <span>{{ isExamTypeLocked(exam.exam_type) ? 'Dikunci' : 'Buka & Koreksi' }}</span>
                   </button>
 
                   <button
@@ -5960,6 +5970,11 @@ async function updateExam() {
 }
 
 async function openExamDetail(id) {
+  const targetExam = exams.value.find(e => e.id == id);
+  if (targetExam && isExamTypeLocked(targetExam.exam_type)) {
+    toast.warning(`Koreksi untuk jenis ujian ${examTypeLabel(targetExam.exam_type)} sedang dikunci oleh Kurikulum.`);
+    return;
+  }
   loading.value = true;
   selectedStudentRombel.value = 'all';
   try {
@@ -6026,7 +6041,7 @@ async function openExamDetail(id) {
 
     activeTab.value = 'keys';
   } catch (err) {
-    toast.error('Gagal memuat detail ujian.');
+    toast.error(err.response?.data?.message || 'Gagal memuat detail ujian.');
   } finally {
     loading.value = false;
   }
