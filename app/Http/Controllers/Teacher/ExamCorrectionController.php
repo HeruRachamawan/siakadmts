@@ -385,7 +385,7 @@ class ExamCorrectionController extends Controller
 
         DB::beginTransaction();
         try {
-            $exam = ExamPackage::create([
+            $createPayload = [
                 'teacher_id' => $teacherId,
                 'class_room_id' => $validated['class_room_id'],
                 'subject_id' => $validated['subject_id'],
@@ -399,7 +399,14 @@ class ExamCorrectionController extends Controller
                 'essay_weight' => $validated['essay_weight'] ?? 30.00,
                 'status' => 'draft',
                 'description' => $validated['description'] ?? null,
-            ]);
+            ];
+            if (ExamPackage::hasSplitColumns()) {
+                // Packages created directly in Menu Koreksi only hold keys/weights (no exam script),
+                // so keep them scoped to correction views instead of polluting Kurikulum Review Soal.
+                $createPayload['package_scope'] = 'correction_only';
+            }
+
+            $exam = ExamPackage::create($createPayload);
 
             // Build question type sequence based on teacher preferences and custom order:
             $typeCounts = [

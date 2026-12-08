@@ -200,6 +200,17 @@
               <td class="px-5 py-4 text-center">
                 <span class="font-bold text-slate-800">{{ pkg.questions_count }}</span>
                 <div class="text-[10px] text-slate-400 font-medium" :title="getPackageTypeBadges(pkg)">{{ getPackageTypeBadges(pkg) }}</div>
+                <div v-if="Number(pkg.questions_count) > 0 && Number(pkg.filled_questions_count) === 0" class="mt-1">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                    Naskah Kosong (Hanya Kunci/Draft)
+                  </span>
+                </div>
+                <div v-else-if="Number(pkg.questions_count) > 0 && Number(pkg.filled_questions_count) < Number(pkg.questions_count)" class="mt-1 text-[10px] font-semibold text-amber-600">
+                  Naskah terisi: {{ pkg.filled_questions_count }}/{{ pkg.questions_count }}
+                </div>
+                <div v-else-if="Number(pkg.questions_count) > 0" class="mt-1 text-[10px] font-semibold text-emerald-600">
+                  Naskah lengkap ({{ pkg.filled_questions_count }}/{{ pkg.questions_count }})
+                </div>
               </td>
               <td class="px-5 py-4">
                 <span
