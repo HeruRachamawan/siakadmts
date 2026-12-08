@@ -104,7 +104,19 @@ class KurikulumExamReviewController extends Controller
             });
         }
 
-        // Summary cards calculation (sync scope with reviewable exam packages)
+        $hasFilledQuestionsFilter = function ($q) {
+            $q->where(function ($sub) {
+                $sub->where(function ($t) {
+                    $t->whereNotNull('question_text')->where('question_text', '!=', '');
+                })->orWhereNotNull('question_image');
+            });
+        };
+
+        if ($request->boolean('only_with_content')) {
+            $query->whereHas('questions', $hasFilledQuestionsFilter);
+        }
+
+        // Summary cards calculation (sync scope, exam_type & content filter with reviewable exam packages)
         $baseStats = ExamPackage::when(ExamPackage::hasSplitColumns(), function ($q) {
             $q->where(function ($sub) {
                 $sub->whereNull('package_scope')
@@ -117,6 +129,12 @@ class KurikulumExamReviewController extends Controller
         if ($request->filled('semester')) {
             $baseStats->where('semester', $request->semester);
         }
+        if ($request->filled('exam_type')) {
+            $baseStats->where('exam_type', $request->exam_type);
+        }
+        if ($request->boolean('only_with_content')) {
+            $baseStats->whereHas('questions', $hasFilledQuestionsFilter);
+        }
 
         $summary = [
             'total_packages' => (clone $baseStats)->count(),
@@ -128,7 +146,9 @@ class KurikulumExamReviewController extends Controller
 
         $perPage = min(max($request->integer('per_page', 25), 10), 100);
 
-        $packages = $query->orderByRaw("FIELD(status_kurikulum, 'submitted', 'revision_needed', 'draft', 'approved')")
+        $packages = $query
+            ->orderByRaw("CASE WHEN EXISTS (SELECT 1 FROM exam_questions eq WHERE eq.exam_package_id = exam_packages.id AND ((eq.question_text IS NOT NULL AND eq.question_text <> '') OR eq.question_image IS NOT NULL)) THEN 0 ELSE 1 END")
+            ->orderByRaw("FIELD(status_kurikulum, 'submitted', 'revision_needed', 'draft', 'approved')")
             ->orderBy('updated_at', 'desc')
             ->paginate($perPage);
 

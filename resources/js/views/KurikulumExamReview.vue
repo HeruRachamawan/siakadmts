@@ -95,7 +95,19 @@
 
     <!-- Filters -->
     <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Jenis Ujian</label>
+          <select v-model="filters.exam_type" @change="applyFilters()" class="form-select">
+            <option value="">Semua Jenis Ujian</option>
+            <option value="sas">ASAS (SAS)</option>
+            <option value="sts">ASTS (STS)</option>
+            <option value="uh">Penilaian Harian (UH)</option>
+            <option value="pat">Penilaian Akhir Tahun (PAT)</option>
+            <option value="am">Asesmen Madrasah (AM)</option>
+            <option value="quiz">Kuis / Latihan</option>
+          </select>
+        </div>
         <div>
           <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Status Telaah</label>
           <select v-model="filters.status_kurikulum" @change="applyFilters()" class="form-select">
@@ -134,15 +146,27 @@
           </div>
         </div>
       </div>
-      <div v-if="hasActiveFilters" class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
-        <span>Klik salah satu kartu status di atas untuk berpindah cepat antara Draft, Menunggu Telaah, Revisi, dan Disetujui.</span>
-        <button
-          type="button"
-          @click="resetAllFilters"
-          class="text-indigo-600 hover:text-indigo-700 font-semibold hover:underline cursor-pointer"
-        >
-          Reset Semua Filter
-        </button>
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-slate-500 border-t border-slate-100">
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none font-medium text-slate-700 pt-1">
+          <input
+            type="checkbox"
+            v-model="filters.only_with_content"
+            @change="applyFilters()"
+            class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+          />
+          <span>Sembunyikan paket naskah kosong (hanya kunci/draft 0 butir)</span>
+        </label>
+        <div class="flex items-center gap-3 pt-1">
+          <span class="hidden md:inline text-slate-400">Klik kartu status di atas untuk filter cepat.</span>
+          <button
+            v-if="hasActiveFilters"
+            type="button"
+            @click="resetAllFilters"
+            class="text-indigo-600 hover:text-indigo-700 font-semibold hover:underline cursor-pointer"
+          >
+            Reset Semua Filter
+          </button>
+        </div>
       </div>
     </div>
 
@@ -158,13 +182,13 @@
       <div v-else-if="packages.length === 0" class="p-12 text-center text-slate-500 space-y-3">
         <FileQuestion class="w-10 h-10 mx-auto text-slate-300" />
         <p class="text-sm font-semibold">Tidak ditemukan berkas soal yang sesuai filter.</p>
-        <div v-if="filters.subject_id || filters.class_room_id || filters.search" class="flex items-center justify-center gap-2">
+        <div v-if="filters.exam_type || filters.subject_id || filters.class_room_id || filters.search || filters.only_with_content" class="flex items-center justify-center gap-2">
           <button
             type="button"
             @click="clearNonStatusFilters"
             class="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg transition cursor-pointer"
           >
-            Tampilkan Semua Mapel &amp; Kelas
+            Reset Filter Pencarian &amp; Tampilkan Semua
           </button>
         </div>
       </div>
@@ -767,9 +791,11 @@ const options = reactive({
 const filters = reactive({
   academic_year_id: '',
   semester: '',
+  exam_type: '',
   subject_id: '',
   class_room_id: '',
   status_kurikulum: '',
+  only_with_content: false,
   search: '',
   page: 1,
   per_page: 25
@@ -784,7 +810,14 @@ const pagination = reactive({
 });
 
 const hasActiveFilters = computed(() =>
-  Boolean(filters.status_kurikulum || filters.subject_id || filters.class_room_id || filters.search)
+  Boolean(
+    filters.exam_type ||
+    filters.status_kurikulum ||
+    filters.subject_id ||
+    filters.class_room_id ||
+    filters.only_with_content ||
+    filters.search
+  )
 );
 
 const getPackageTypeBadges = (pkg) => {
@@ -884,16 +917,20 @@ const selectStatusCard = (status) => {
 };
 
 const clearNonStatusFilters = () => {
+  filters.exam_type = '';
   filters.subject_id = '';
   filters.class_room_id = '';
+  filters.only_with_content = false;
   filters.search = '';
   applyFilters(true);
 };
 
 const resetAllFilters = () => {
+  filters.exam_type = '';
   filters.status_kurikulum = '';
   filters.subject_id = '';
   filters.class_room_id = '';
+  filters.only_with_content = false;
   filters.search = '';
   applyFilters(true);
 };
