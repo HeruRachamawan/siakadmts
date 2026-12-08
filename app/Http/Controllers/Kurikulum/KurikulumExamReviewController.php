@@ -22,7 +22,10 @@ class KurikulumExamReviewController extends Controller
     public function index(Request $request)
     {
         $query = ExamPackage::when(ExamPackage::hasSplitColumns(), function ($q) {
-                $q->where('package_scope', '!=', 'correction_only');
+                $q->where(function ($sub) {
+                    $sub->whereNull('package_scope')
+                        ->orWhere('package_scope', '!=', 'correction_only');
+                });
             })
             ->with(['classRoom', 'subject', 'academicYear', 'teacher.user', 'reviewedBy'])
             ->withCount([

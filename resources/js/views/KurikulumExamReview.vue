@@ -131,11 +131,11 @@
                 </div>
               </td>
               <td class="px-5 py-4">
-                <div class="font-semibold text-slate-800">{{ pkg.teacher?.user?.name || pkg.teacher?.name || '-' }}</div>
+                <div class="font-semibold text-slate-800">{{ pkg.teacher?.full_name || pkg.teacher?.user?.name || pkg.teacher?.name || '-' }}</div>
                 <div class="text-[11px] text-slate-400">NIP: {{ pkg.teacher?.nip || '-' }}</div>
               </td>
               <td class="px-5 py-4">
-                <div class="font-semibold text-slate-700">Kelas {{ pkg.class_room?.name }}</div>
+                <div class="font-semibold text-slate-700">Kelas {{ pkg.class_room?.name || (pkg.target_grade ? `${pkg.target_grade} (Global)` : '-') }}</div>
                 <div class="text-[11px] text-slate-400">{{ pkg.academic_phase || 'Fase D' }}</div>
               </td>
               <td class="px-5 py-4 text-center">
@@ -158,10 +158,11 @@
                   <button
                     type="button"
                     @click="openReviewDrawer(pkg.id)"
-                    class="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg shadow-2xs transition"
+                    :disabled="loadingPackageId === pkg.id"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold rounded-lg shadow-2xs transition cursor-pointer"
                   >
-                    <Search class="w-3.5 h-3.5" />
-                    <span>Telaah Soal</span>
+                    <Search class="w-3.5 h-3.5" :class="{ 'animate-pulse': loadingPackageId === pkg.id }" />
+                    <span>{{ loadingPackageId === pkg.id ? 'Memuat...' : 'Telaah Soal' }}</span>
                   </button>
 
                   <!-- Print Dropdown -->
@@ -227,11 +228,11 @@
             <div>
               <h2 class="text-base font-bold line-clamp-1">{{ activePackage.title }}</h2>
               <p class="text-xs text-slate-400">
-                Guru: {{ activePackage.teacher?.user?.name }} &bull; {{ activePackage.subject?.name }} &bull; Kelas {{ activePackage.class_room?.name }}
+                Guru: {{ activePackage.teacher?.full_name || activePackage.teacher?.user?.name || activePackage.teacher?.name || '-' }} &bull; {{ activePackage.subject?.name || '-' }} &bull; Kelas {{ activePackage.class_room?.name || (activePackage.target_grade ? `${activePackage.target_grade} (Global)` : '-') }}
               </p>
             </div>
           </div>
-          <button @click="closeReviewDrawer" class="p-1.5 text-slate-400 hover:text-white rounded-lg">
+          <button type="button" @click="closeReviewDrawer" class="p-1.5 text-slate-400 hover:text-white rounded-lg cursor-pointer">
             <X class="w-5 h-5" />
           </button>
         </div>
@@ -247,7 +248,7 @@
                 :key="q.id"
                 type="button"
                 @click="selectedQuestionIndex = idx"
-                class="h-10 rounded-xl text-xs font-bold border transition flex flex-col items-center justify-center relative"
+                class="h-10 rounded-xl text-xs font-bold border transition flex flex-col items-center justify-center relative cursor-pointer"
                 :class="[
                   selectedQuestionIndex === idx
                     ? 'bg-indigo-900 text-white border-indigo-900 shadow-sm'
@@ -255,12 +256,19 @@
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : q.telaah_status === 'revisi'
                         ? 'bg-amber-50 text-amber-700 border-amber-200'
-                        : 'bg-white text-slate-700 border-slate-200'
+                        : q.telaah_status === 'tolak'
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-white text-slate-700 border-slate-200'
                 ]"
               >
                 <span>{{ q.question_number }}</span>
-                <span class="text-[9px] uppercase font-bold" :class="q.telaah_status === 'layak' ? 'text-emerald-600' : 'text-amber-600'">
-                  {{ q.telaah_status === 'layak' ? 'OK' : (q.telaah_status === 'revisi' ? 'Rev' : 'Tol') }}
+                <span
+                  class="text-[9px] uppercase font-bold"
+                  :class="selectedQuestionIndex === idx
+                    ? 'text-indigo-200'
+                    : (q.telaah_status === 'layak' ? 'text-emerald-600' : (q.telaah_status === 'revisi' ? 'text-amber-600' : (q.telaah_status === 'tolak' ? 'text-rose-600' : 'text-slate-400')))"
+                >
+                  {{ q.telaah_status === 'layak' ? 'OK' : (q.telaah_status === 'revisi' ? 'Rev' : (q.telaah_status === 'tolak' ? 'Tol' : '-')) }}
                 </span>
               </button>
             </div>
@@ -291,12 +299,12 @@
           </div>
 
           <!-- Active Question Detail & Checklist -->
-          <div v-if="activePackage.questions[selectedQuestionIndex]" class="flex-1 p-6 overflow-y-auto space-y-5">
+          <div v-if="activePackage.questions && activePackage.questions[selectedQuestionIndex]" class="flex-1 p-6 overflow-y-auto space-y-5">
             <!-- Question Content Card -->
             <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2">
                 <span class="px-3 py-1 bg-slate-900 text-white font-bold text-xs rounded-lg">
-                  Soal Nomor {{ activePackage.questions[selectedQuestionIndex].question_number }} ({{ strtoupper(activePackage.questions[selectedQuestionIndex].question_type) }})
+                  Soal Nomor {{ activePackage.questions[selectedQuestionIndex].question_number }} ({{ getQuestionTypeLabel(activePackage.questions[selectedQuestionIndex].question_type) }})
                 </span>
                 <span class="text-xs text-slate-500 font-semibold">
                   Kunci: <strong class="text-emerald-600 text-sm">{{ activePackage.questions[selectedQuestionIndex].correct_answer || '-' }}</strong>
@@ -328,7 +336,11 @@
               </div>
 
               <!-- True/False Statements Display -->
-              <div v-else-if="activePackage.questions[selectedQuestionIndex].question_type === 'true_false'" class="space-y-1.5 pt-2">
+              <div v-else-if="activePackage.questions[selectedQuestionIndex].question_type === 'true_false'" class="space-y-2 pt-2">
+                <div v-if="activePackage.questions[selectedQuestionIndex].options?.stimulus" class="p-2.5 bg-amber-50/70 border border-amber-200 rounded-lg text-xs text-slate-800">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800 block mb-0.5">Pengantar / Petunjuk:</span>
+                  <div v-html="formatExamMathHtml(activePackage.questions[selectedQuestionIndex].options.stimulus)"></div>
+                </div>
                 <div v-if="activePackage.questions[selectedQuestionIndex].options?.statements?.length > 1" class="space-y-1.5">
                   <div
                     v-for="(st, sIdx) in activePackage.questions[selectedQuestionIndex].options.statements"
@@ -342,12 +354,16 @@
                   </div>
                 </div>
                 <div v-else class="p-2.5 bg-purple-50/70 border border-purple-200 rounded-lg text-xs flex items-center justify-between">
-                  <span class="font-bold text-purple-900">Kunci Benar / Salah (Mode Per-Nomor):</span>
+                  <span class="font-bold text-purple-900">
+                    Kunci {{ activePackage.questions[selectedQuestionIndex].options?.left_label ? `${activePackage.questions[selectedQuestionIndex].options.left_label} / ${activePackage.questions[selectedQuestionIndex].options.right_label}` : 'Benar / Salah' }} (Mode Per-Nomor):
+                  </span>
                   <span
                     class="px-2.5 py-1 rounded-md font-bold text-white text-xs"
                     :class="activePackage.questions[selectedQuestionIndex].correct_answer === 'B' ? 'bg-emerald-600' : 'bg-rose-600'"
                   >
-                    {{ activePackage.questions[selectedQuestionIndex].correct_answer === 'B' ? '✓ BENAR (B)' : '✗ SALAH (S)' }}
+                    {{ activePackage.questions[selectedQuestionIndex].correct_answer === 'B'
+                      ? `✓ ${(activePackage.questions[selectedQuestionIndex].options?.left_label || 'BENAR').toUpperCase()} (B)`
+                      : `✗ ${(activePackage.questions[selectedQuestionIndex].options?.right_label || 'SALAH').toUpperCase()} (S)` }}
                   </span>
                 </div>
               </div>
@@ -478,11 +494,18 @@
                   type="button"
                   @click="saveQuestionReview(activePackage.questions[selectedQuestionIndex])"
                   :disabled="savingReview"
-                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition"
+                  class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
                 >
                   {{ savingReview ? 'Menyimpan...' : 'Simpan Telaah Butir Ini' }}
                 </button>
               </div>
+            </div>
+          </div>
+          <div v-else class="flex-1 p-8 flex items-center justify-center text-center">
+            <div class="max-w-md space-y-2 text-slate-500">
+              <FileQuestion class="w-10 h-10 mx-auto text-slate-300" />
+              <h4 class="text-sm font-bold text-slate-700">Belum Ada Butir Soal</h4>
+              <p class="text-xs">Paket soal ini belum memiliki daftar butir soal untuk ditelaah. Anda tetap dapat mengembalikan ke guru untuk dilengkapi jika diperlukan.</p>
             </div>
           </div>
         </div>
@@ -531,6 +554,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import api, { getImageUrl } from '../api';
 import { formatExamMathHtml } from '../utils/mathFormat';
+import { useToast } from '../composables/useToast';
 import {
   ClipboardCheck,
   RotateCw,
@@ -544,6 +568,7 @@ import {
   X
 } from 'lucide-vue-next';
 
+const toast = useToast();
 const loading = ref(false);
 const packages = ref([]);
 
@@ -603,11 +628,25 @@ const getPackageTypeBadges = (pkg) => {
 
 // Review Drawer
 const activePackage = ref(null);
+const loadingPackageId = ref(null);
 const selectedQuestionIndex = ref(0);
 const savingReview = ref(false);
 const submittingDecision = ref(false);
 const showRevisionModal = ref(false);
 const revisionNotes = ref('');
+
+const getQuestionTypeLabel = (type) => {
+  const map = {
+    pg: 'PG Biasa',
+    pg_complex: 'PG Kompleks',
+    true_false: 'Benar / Salah',
+    agree_disagree: 'Setuju / Tidak Setuju',
+    matching: 'Menjodohkan',
+    short_answer: 'Isian Singkat',
+    essay: 'Uraian / Essay'
+  };
+  return map[type] || String(type || '-').toUpperCase();
+};
 
 const fetchOptions = async () => {
   try {
@@ -640,6 +679,7 @@ const fetchPackages = async () => {
 };
 
 const openReviewDrawer = async (packageId) => {
+  loadingPackageId.value = packageId;
   try {
     const res = await api.get(`/admin/exam-reviews/${packageId}`);
     const d = res.data || res;
@@ -649,7 +689,9 @@ const openReviewDrawer = async (packageId) => {
       revisionNotes.value = activePackage.value.review_notes || '';
     }
   } catch (err) {
-    alert(err.response?.data?.message || err.message || 'Gagal memuat berkas soal.');
+    toast.error(err.response?.data?.message || err.message || 'Gagal memuat berkas soal.');
+  } finally {
+    loadingPackageId.value = null;
   }
 };
 
@@ -682,10 +724,10 @@ const saveQuestionReview = async (q) => {
     });
     const d = res.data || res;
     if (res.status === 'success' || d.status === 'success') {
-      alert(d.message || res.message || 'Hasil telaah soal berhasil disimpan!');
+      toast.success(d.message || res.message || 'Hasil telaah soal berhasil disimpan!');
     }
   } catch (err) {
-    alert(err.response?.data?.message || err.message || 'Gagal menyimpan hasil telaah.');
+    toast.error(err.response?.data?.message || err.message || 'Gagal menyimpan hasil telaah.');
   } finally {
     savingReview.value = false;
   }
@@ -705,12 +747,12 @@ const submitFinalDecision = async (status) => {
     });
     const d = res.data || res;
     if (res.status === 'success' || d.status === 'success') {
-      alert(d.message || res.message);
+      toast.success(d.message || res.message || 'Keputusan telaah berhasil disimpan!');
       showRevisionModal.value = false;
       closeReviewDrawer();
     }
   } catch (err) {
-    alert(err.response?.data?.message || err.message || 'Gagal mengirim keputusan telaah.');
+    toast.error(err.response?.data?.message || err.message || 'Gagal mengirim keputusan telaah.');
   } finally {
     submittingDecision.value = false;
   }
