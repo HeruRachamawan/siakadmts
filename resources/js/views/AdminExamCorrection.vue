@@ -122,18 +122,27 @@
           ? 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-300 shadow-md'
           : 'bg-white hover:bg-indigo-50/30 text-slate-800 border-slate-200/80'"
       >
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-xs font-bold uppercase tracking-wider" :class="activeExamTypeTab === 'sts' ? 'text-indigo-100' : 'text-indigo-600'">Kelompok ASTS</span>
-            <span v-if="isExamTypeLocked('sts')" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">
+            <span
+              v-if="isExamTypeLocked('sts')"
+              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold border"
+              :class="activeExamTypeTab === 'sts' ? 'bg-rose-500/90 text-white border-rose-300/60' : 'bg-rose-100 text-rose-700 border-rose-200'"
+            >
               <Lock class="w-2.5 h-2.5" /> Dikunci
             </span>
-            <span v-else-if="assessmentPolicy.active_exam_type === 'sts'" class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-700">
-              Aktif
+            <span
+              v-else
+              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold border"
+              :class="activeExamTypeTab === 'sts' ? 'bg-emerald-500/90 text-white border-emerald-300/60' : 'bg-emerald-100 text-emerald-700 border-emerald-200'"
+            >
+              <Unlock class="w-2.5 h-2.5" /> {{ assessmentPolicy.active_exam_type === 'sts' ? 'Dibuka • Aktif' : 'Dibuka' }}
             </span>
           </div>
-          <div class="p-2 rounded-xl" :class="activeExamTypeTab === 'sts' ? 'bg-white/10 text-white' : 'bg-indigo-50 text-indigo-600'">
-            <BookOpen class="w-4 h-4" />
+          <div class="p-2 rounded-xl shrink-0" :class="activeExamTypeTab === 'sts' ? 'bg-white/10 text-white' : 'bg-indigo-50 text-indigo-600'">
+            <Lock v-if="isExamTypeLocked('sts')" class="w-4 h-4" />
+            <BookOpen v-else class="w-4 h-4" />
           </div>
         </div>
         <div class="text-2xl sm:text-3xl font-black font-lexend">{{ examTypeCounts.sts }}</div>
@@ -149,18 +158,27 @@
           ? 'bg-purple-600 text-white border-purple-600 ring-2 ring-purple-300 shadow-md'
           : 'bg-white hover:bg-purple-50/30 text-slate-800 border-slate-200/80'"
       >
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-xs font-bold uppercase tracking-wider" :class="activeExamTypeTab === 'sas' ? 'text-purple-100' : 'text-purple-600'">Kelompok ASAS</span>
-            <span v-if="isExamTypeLocked('sas')" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">
+            <span
+              v-if="isExamTypeLocked('sas')"
+              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold border"
+              :class="activeExamTypeTab === 'sas' ? 'bg-rose-500/90 text-white border-rose-300/60' : 'bg-rose-100 text-rose-700 border-rose-200'"
+            >
               <Lock class="w-2.5 h-2.5" /> Dikunci
             </span>
-            <span v-else-if="assessmentPolicy.active_exam_type === 'sas'" class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-700">
-              Aktif
+            <span
+              v-else
+              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold border"
+              :class="activeExamTypeTab === 'sas' ? 'bg-emerald-500/90 text-white border-emerald-300/60' : 'bg-emerald-100 text-emerald-700 border-emerald-200'"
+            >
+              <Unlock class="w-2.5 h-2.5" /> {{ assessmentPolicy.active_exam_type === 'sas' ? 'Dibuka • Aktif' : 'Dibuka' }}
             </span>
           </div>
-          <div class="p-2 rounded-xl" :class="activeExamTypeTab === 'sas' ? 'bg-white/10 text-white' : 'bg-purple-50 text-purple-600'">
-            <Award class="w-4 h-4" />
+          <div class="p-2 rounded-xl shrink-0" :class="activeExamTypeTab === 'sas' ? 'bg-white/10 text-white' : 'bg-purple-50 text-purple-600'">
+            <Lock v-if="isExamTypeLocked('sas')" class="w-4 h-4" />
+            <Award v-else class="w-4 h-4" />
           </div>
         </div>
         <div class="text-2xl sm:text-3xl font-black font-lexend">{{ examTypeCounts.sas }}</div>
@@ -176,10 +194,27 @@
           ? 'bg-teal-600 text-white border-teal-600 ring-2 ring-teal-300 shadow-md'
           : 'bg-white hover:bg-teal-50/30 text-slate-800 border-slate-200/80'"
       >
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-xs font-bold uppercase tracking-wider" :class="activeExamTypeTab === 'other' ? 'text-teal-100' : 'text-teal-600'">Formatif / Lainnya</span>
-          <div class="p-2 rounded-xl" :class="activeExamTypeTab === 'other' ? 'bg-white/10 text-white' : 'bg-teal-50 text-teal-600'">
-            <Calendar class="w-4 h-4" />
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-xs font-bold uppercase tracking-wider" :class="activeExamTypeTab === 'other' ? 'text-teal-100' : 'text-teal-600'">Formatif / Lainnya</span>
+            <span
+              v-if="otherTypesLockStatus === 'all'"
+              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold border"
+              :class="activeExamTypeTab === 'other' ? 'bg-rose-500/90 text-white border-rose-300/60' : 'bg-rose-100 text-rose-700 border-rose-200'"
+            >
+              <Lock class="w-2.5 h-2.5" /> Dikunci
+            </span>
+            <span
+              v-else
+              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold border"
+              :class="activeExamTypeTab === 'other' ? 'bg-emerald-500/90 text-white border-emerald-300/60' : 'bg-emerald-100 text-emerald-700 border-emerald-200'"
+            >
+              <Unlock class="w-2.5 h-2.5" /> {{ otherTypesLockStatus === 'partial' ? 'Sebagian Dibuka' : 'Dibuka' }}
+            </span>
+          </div>
+          <div class="p-2 rounded-xl shrink-0" :class="activeExamTypeTab === 'other' ? 'bg-white/10 text-white' : 'bg-teal-50 text-teal-600'">
+            <Lock v-if="otherTypesLockStatus === 'all'" class="w-4 h-4" />
+            <Calendar v-else class="w-4 h-4" />
           </div>
         </div>
         <div class="text-2xl sm:text-3xl font-black font-lexend">{{ examTypeCounts.other }}</div>
@@ -1328,6 +1363,14 @@ const examTypePolicyOptions = [
   { value: 'quiz', short: 'Kuis', label: 'Kuis / Latihan' },
 ];
 const isExamTypeLocked = (type) => (assessmentPolicy.value.locked_exam_types || []).includes(type);
+const otherTypesLockStatus = computed(() => {
+  const other = ['uh', 'pat', 'am', 'quiz'];
+  const locked = assessmentPolicy.value.locked_exam_types || [];
+  const lockedCount = other.filter((t) => locked.includes(t)).length;
+  if (lockedCount === other.length) return 'all';
+  if (lockedCount > 0) return 'partial';
+  return 'open';
+});
 const settingsForm = ref({
   default_kkm: 75,
   default_kkm_7: 75,
