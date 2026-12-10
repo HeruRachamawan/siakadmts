@@ -1024,10 +1024,10 @@
               </div>
 
               <!-- Bar chart container -->
-              <div class="pt-5 pb-2 px-1">
+              <div class="pt-5 pb-2 pl-7 pr-1">
                 <div
-                  class="h-36 flex items-end gap-1 sm:gap-2 border-b-2 border-slate-800 relative"
-                  style="height: 144px; display: flex; align-items: flex-end; position: relative; border-bottom: 2px solid #1e293b;"
+                  class="h-36 flex items-end gap-[2px] sm:gap-1 border-b-2 border-slate-800 relative w-full"
+                  style="height: 144px; display: flex; align-items: flex-end; gap: 3px; width: 100%; position: relative; border-bottom: 2px solid #1e293b;"
                 >
                   <!-- Guideline 70% -->
                   <div
@@ -1054,13 +1054,13 @@
                   <div
                     v-for="qa in analysisQuestions"
                     :key="qa.question_number"
-                    class="flex-1 flex flex-col items-center h-full justify-end z-10 min-w-[20px]"
-                    style="flex: 1 1 0%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 20px; z-index: 10;"
+                    class="flex-1 flex flex-col items-center h-full justify-end z-10 min-w-0 overflow-hidden"
+                    style="flex: 1 1 0%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; overflow: hidden; z-index: 10;"
                   >
                     <!-- Percentage label on top of bar -->
                     <span
-                      class="text-[7.5px] sm:text-[8px] font-mono font-bold text-slate-700 mb-0.5"
-                      style="font-size: 8px; font-family: monospace; font-weight: bold; margin-bottom: 2px;"
+                      class="text-[6.5px] sm:text-[7.5px] font-mono font-bold text-slate-700 mb-0.5 leading-none whitespace-nowrap"
+                      style="font-size: 7px; font-family: monospace; font-weight: bold; margin-bottom: 2px; line-height: 1; white-space: nowrap;"
                     >
                       {{ Math.round((qa.difficulty_index || 0) * 100) }}%
                     </span>
@@ -1076,16 +1076,17 @@
                         printColorAdjust: 'exact',
                       }"
                     ></div>
-                    <!-- Question number and answer key label -->
+                    <!-- Question number and compact answer key label -->
                     <div
-                      class="text-[8px] sm:text-[9px] font-bold text-slate-800 text-center mt-1"
-                      style="font-size: 8.5px; font-weight: bold; text-align: center; margin-top: 4px;"
+                      class="w-full text-[7px] sm:text-[8px] font-bold text-slate-800 text-center mt-1 leading-tight"
+                      style="width: 100%; font-size: 7.5px; font-weight: bold; text-align: center; margin-top: 3px; line-height: 1.15;"
                     >
-                      #{{ qa.question_number }}
+                      <span class="block whitespace-nowrap" style="display: block; white-space: nowrap;">#{{ qa.question_number }}</span>
                       <span
-                        class="block text-[7.5px] text-teal-800 font-mono font-black"
-                        style="display: block; font-size: 7.5px; color: #115e59; font-family: monospace; font-weight: 900;"
-                      >{{ qa.correct_answer || '-' }}</span>
+                        class="block w-full truncate text-[6.5px] sm:text-[7px] text-teal-800 font-mono font-black"
+                        style="display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6.5px; color: #115e59; font-family: monospace; font-weight: 900;"
+                        :title="qa.correct_answer || '-'"
+                      >{{ formatAnalysisChartKey(qa) }}</span>
                     </div>
                   </div>
                 </div>
@@ -1118,7 +1119,7 @@
                   >
                     <td class="border border-slate-300 px-2 py-1 text-center font-bold">{{ qa.question_number }}</td>
                     <td class="border border-slate-300 px-2 py-1 text-center font-medium">{{ questionTypeLabel(qa.question_type) }}</td>
-                    <td class="border border-slate-300 px-2 py-1 text-center font-black text-teal-800 font-mono">{{ qa.correct_answer || '-' }}</td>
+                    <td class="border border-slate-300 px-2 py-1 text-center font-black text-teal-800 font-mono max-w-[160px] break-words">{{ formatAnalysisTableKey(qa) }}</td>
                     <td class="border border-slate-300 px-2 py-1 text-center font-bold text-emerald-700">{{ qa.correct_count }}</td>
                     <td class="border border-slate-300 px-2 py-1 text-center font-bold text-rose-700">{{ qa.wrong_count }}</td>
                     <td class="border border-slate-300 px-2 py-1 text-center font-black">
@@ -1206,6 +1207,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { useToast } from '../composables/useToast';
+import { formatAnalysisChartKey, formatAnalysisTableKey } from '../utils/examAnalysisFormat';
 import {
   Printer,
   FileText,

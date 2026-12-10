@@ -3367,26 +3367,26 @@
               </div>
 
               <!-- Graphic Bars -->
-              <div class="pt-4 pb-2 px-1">
-                <div class="flex items-end gap-1.5 sm:gap-2 h-36 border-b-2 border-slate-800 pb-1 relative">
+              <div class="pt-5 pb-2 pl-7 pr-1">
+                <div class="flex items-end gap-[2px] sm:gap-1 h-36 border-b-2 border-slate-800 pb-1 relative w-full">
                   <!-- Guideline 70% -->
                   <div class="absolute inset-x-0 bottom-[70%] border-b border-dashed border-emerald-400 pointer-events-none">
-                    <span class="absolute -left-6 -top-2 text-[8px] font-bold text-emerald-700">70%</span>
+                    <span class="absolute -left-6 -top-2 text-[8px] font-bold text-emerald-700 bg-white px-0.5">70%</span>
                   </div>
                   <!-- Guideline 30% -->
                   <div class="absolute inset-x-0 bottom-[30%] border-b border-dashed border-rose-400 pointer-events-none">
-                    <span class="absolute -left-6 -top-2 text-[8px] font-bold text-rose-700">30%</span>
+                    <span class="absolute -left-6 -top-2 text-[8px] font-bold text-rose-700 bg-white px-0.5">30%</span>
                   </div>
 
                   <!-- Bars -->
                   <div
                     v-for="qa in analysisQuestions"
                     :key="qa.question_number"
-                    class="flex-1 flex flex-col items-center justify-end h-full min-w-[20px]"
+                    class="flex-1 flex flex-col items-center justify-end h-full min-w-0 overflow-hidden"
                   >
                     <!-- Percentage label -->
                     <span
-                      class="text-[8px] font-black leading-tight"
+                      class="text-[6.5px] sm:text-[7.5px] font-black leading-none whitespace-nowrap"
                       :class="[
                         qa.difficulty_index >= 0.70 ? 'text-emerald-700' :
                         qa.difficulty_index >= 0.30 ? 'text-amber-700' : 'text-rose-700'
@@ -3406,11 +3406,14 @@
                     ></div>
 
                     <!-- Question label -->
-                    <span class="text-[9px] font-black text-slate-800 mt-1">
-                      {{ qa.question_number }}
+                    <span class="text-[7px] sm:text-[8px] font-black text-slate-800 mt-1 leading-tight whitespace-nowrap">
+                      #{{ qa.question_number }}
                     </span>
-                    <span class="text-[7.5px] text-slate-500 font-bold -mt-0.5">
-                      {{ qa.correct_answer || '-' }}
+                    <span
+                      class="block w-full truncate text-center text-[6.5px] sm:text-[7px] text-teal-800 font-mono font-bold -mt-0.5 leading-tight"
+                      :title="qa.correct_answer || '-'"
+                    >
+                      {{ formatAnalysisChartKey(qa) }}
                     </span>
                   </div>
                 </div>
@@ -3443,7 +3446,7 @@
                   >
                     <td class="border border-slate-300 px-2 py-1 text-center font-bold">{{ qa.question_number }}</td>
                     <td class="border border-slate-300 px-2 py-1 text-center font-medium">{{ questionTypeLabel(qa.question_type) }}</td>
-                    <td class="border border-slate-300 px-2 py-1 text-center font-black text-teal-800 font-mono">{{ qa.correct_answer || '-' }}</td>
+                    <td class="border border-slate-300 px-2 py-1 text-center font-black text-teal-800 font-mono max-w-[160px] break-words">{{ formatAnalysisTableKey(qa) }}</td>
                     <td class="border border-slate-300 px-2 py-1 text-center font-bold text-emerald-700">{{ qa.correct_count }}</td>
                     <td class="border border-slate-300 px-2 py-1 text-center font-bold text-rose-700">{{ qa.wrong_count }}</td>
                     <td class="border border-slate-300 px-2 py-1 text-center font-black">
@@ -3982,6 +3985,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
 import { api } from '../api';
+import { formatAnalysisChartKey, formatAnalysisTableKey } from '../utils/examAnalysisFormat';
 import { useToast } from '../composables/useToast';
 import { useConfirm } from '../composables/useConfirm';
 import {
