@@ -231,6 +231,49 @@
           </div>
         </div>
       </div>
+
+      <!-- Filter Progres Input Soal (Merah / Kuning / Hijau) -->
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-semibold text-slate-500 mr-1">Progres Soal:</span>
+          <button
+            type="button"
+            @click="fillStatusFilter = 'all'"
+            class="px-2.5 py-1 rounded-full font-bold border transition cursor-pointer"
+            :class="fillStatusFilter === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+          >
+            Semua ({{ packages.length }})
+          </button>
+          <button
+            type="button"
+            @click="fillStatusFilter = 'empty'"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold border transition cursor-pointer"
+            :class="fillStatusFilter === 'empty' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'"
+          >
+            <span class="w-2 h-2 rounded-full" :class="fillStatusFilter === 'empty' ? 'bg-white' : 'bg-rose-500'"></span>
+            Belum Input ({{ fillStatusCounts.empty }})
+          </button>
+          <button
+            type="button"
+            @click="fillStatusFilter = 'partial'"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold border transition cursor-pointer"
+            :class="fillStatusFilter === 'partial' ? 'bg-amber-500 text-white border-amber-500' : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
+          >
+            <span class="w-2 h-2 rounded-full" :class="fillStatusFilter === 'partial' ? 'bg-white' : 'bg-amber-500'"></span>
+            Proses ({{ fillStatusCounts.partial }})
+          </button>
+          <button
+            type="button"
+            @click="fillStatusFilter = 'done'"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold border transition cursor-pointer"
+            :class="fillStatusFilter === 'done' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'"
+          >
+            <span class="w-2 h-2 rounded-full" :class="fillStatusFilter === 'done' ? 'bg-white' : 'bg-emerald-500'"></span>
+            Sudah Input ({{ fillStatusCounts.done }})
+          </button>
+        </div>
+        <span class="text-[11px] text-slate-400 hidden sm:inline">Merah = Kosong • Kuning = Proses • Hijau = Lengkap</span>
+      </div>
     </div>
 
     <!-- Package List -->
@@ -256,6 +299,18 @@
       >
         <Plus class="w-4 h-4" />
         <span>Buat Paket Soal Pertama</span>
+      </button>
+    </div>
+
+    <div v-else-if="groupedPackages.length === 0" class="bg-white rounded-2xl border border-slate-200/80 p-10 text-center shadow-sm space-y-3">
+      <FileQuestion class="w-10 h-10 mx-auto text-slate-300" />
+      <p class="text-sm font-semibold text-slate-700">Tidak ada paket soal pada kategori progres yang dipilih.</p>
+      <button
+        type="button"
+        @click="fillStatusFilter = 'all'"
+        class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold rounded-xl transition cursor-pointer"
+      >
+        Tampilkan Semua Progres Soal
       </button>
     </div>
 
@@ -313,14 +368,25 @@
           <div
             v-for="pkg in grp.packages"
             :key="pkg.id"
-            class="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition flex flex-col justify-between"
+            class="bg-white rounded-2xl border shadow-sm hover:shadow-md transition flex flex-col justify-between overflow-hidden"
+            :class="getPackageFillState(pkg).cardBorderClass"
           >
+            <!-- Top Color Status Bar (Merah / Kuning / Hijau) -->
+            <div class="h-1.5 w-full" :class="getPackageFillState(pkg).topBarClass"></div>
+
             <!-- Card Header -->
-            <div class="p-5 border-b border-slate-100 rounded-t-2xl">
+            <div class="p-5 border-b border-slate-100">
               <div class="flex items-start justify-between gap-3 mb-2">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span
-                    class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold capitalize"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border"
+                    :class="getPackageFillState(pkg).badgeClass"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full" :class="getPackageFillState(pkg).dotClass"></span>
+                    <span>{{ getPackageFillState(pkg).label }}</span>
+                  </span>
+                  <span
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize"
                     :class="getStatusBadgeClass(pkg.status_kurikulum)"
                   >
                     {{ getStatusLabel(pkg.status_kurikulum) }}
@@ -411,6 +477,25 @@
                 >
                   <div class="text-[11px] text-slate-400 font-medium truncate" :title="st.label">{{ st.label }}</div>
                   <div class="text-base font-bold mt-0.5" :class="st.color">{{ st.count }}</div>
+                </div>
+              </div>
+
+              <!-- Progress Pengisian Soal & Kisi-Kisi -->
+              <div class="bg-white p-2.5 rounded-xl border border-slate-100 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-semibold">
+                  <span :class="getPackageFillState(pkg).textClass">
+                    Naskah Soal: {{ getPackageFillState(pkg).filled }}/{{ getPackageFillState(pkg).total }} ({{ getPackageFillState(pkg).percent }}%)
+                  </span>
+                  <span class="text-slate-500">
+                    Kisi-Kisi: <strong class="text-slate-700">{{ getPackageFillState(pkg).kisi }}/{{ getPackageFillState(pkg).total }}</strong>
+                  </span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    class="h-full rounded-full transition-all duration-300"
+                    :class="getPackageFillState(pkg).barClass"
+                    :style="{ width: (getPackageFillState(pkg).percent > 0 ? getPackageFillState(pkg).percent : 4) + '%' }"
+                  ></div>
                 </div>
               </div>
 
@@ -3522,6 +3607,73 @@ const assessmentGroups = [
   }
 ];
 
+const fillStatusFilter = ref('all'); // 'all' | 'empty' | 'partial' | 'done'
+
+const getPackageFillState = (pkg) => {
+  const total = Number(pkg?.questions_count) || Number(pkg?.total_questions) || 0;
+  const filled = Number(pkg?.filled_questions_count) || 0;
+  const kisi = Number(pkg?.completed_kisi_count) || 0;
+  const percent = total > 0 ? Math.min(100, Math.round((filled / total) * 100)) : 0;
+
+  if (filled <= 0) {
+    return {
+      status: 'empty',
+      filled,
+      total,
+      kisi,
+      percent: 0,
+      label: `Belum Input (${filled}/${total})`,
+      topBarClass: 'bg-gradient-to-r from-rose-500 to-red-600',
+      cardBorderClass: 'border-rose-200/90 hover:border-rose-400',
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      dotClass: 'bg-rose-500',
+      textClass: 'text-rose-700',
+      barClass: 'bg-rose-400',
+    };
+  }
+
+  if (total > 0 && filled < total) {
+    return {
+      status: 'partial',
+      filled,
+      total,
+      kisi,
+      percent,
+      label: `Proses (${filled}/${total})`,
+      topBarClass: 'bg-gradient-to-r from-amber-400 to-orange-500',
+      cardBorderClass: 'border-amber-200/90 hover:border-amber-400',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      dotClass: 'bg-amber-500',
+      textClass: 'text-amber-700',
+      barClass: 'bg-amber-500',
+    };
+  }
+
+  return {
+    status: 'done',
+    filled,
+    total,
+    kisi,
+    percent: 100,
+    label: `Sudah Input (${filled}/${total})`,
+    topBarClass: 'bg-gradient-to-r from-emerald-500 to-teal-600',
+    cardBorderClass: 'border-emerald-200/90 hover:border-emerald-400',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    dotClass: 'bg-emerald-500',
+    textClass: 'text-emerald-700',
+    barClass: 'bg-emerald-500',
+  };
+};
+
+const fillStatusCounts = computed(() => {
+  const counts = { empty: 0, partial: 0, done: 0 };
+  packages.value.forEach((p) => {
+    const st = getPackageFillState(p).status;
+    counts[st] += 1;
+  });
+  return counts;
+});
+
 const groupedPackages = computed(() => {
   const groups = [];
 
@@ -3541,7 +3693,11 @@ const groupedPackages = computed(() => {
       pkgs = packages.value.filter(p => !['sts', 'sas', 'uh'].includes(p.exam_type));
     }
 
-    if (pkgs.length > 0 || activeExamTypeTab.value === grp.key) {
+    if (fillStatusFilter.value !== 'all') {
+      pkgs = pkgs.filter(p => getPackageFillState(p).status === fillStatusFilter.value);
+    }
+
+    if (pkgs.length > 0 || (activeExamTypeTab.value === grp.key && fillStatusFilter.value === 'all')) {
       groups.push({
         ...grp,
         packages: pkgs

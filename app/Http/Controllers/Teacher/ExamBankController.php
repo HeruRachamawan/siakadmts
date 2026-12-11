@@ -77,6 +77,13 @@ class ExamBankController extends Controller
                 'questions as essay_count' => function ($q) {
                     $q->where('question_type', 'essay');
                 },
+                'questions as filled_questions_count' => function ($q) {
+                    $q->where(function ($sub) {
+                        $sub->where(function ($t) {
+                            $t->whereNotNull('question_text')->where('question_text', '!=', '');
+                        })->orWhereNotNull('question_image');
+                    });
+                },
                 'questions as completed_kisi_count' => function ($q) {
                     $q->whereNotNull('indicator')->where('indicator', '!=', '');
                 }
