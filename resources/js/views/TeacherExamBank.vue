@@ -566,20 +566,24 @@
                     v-if="pkg.status_kurikulum !== 'approved' && !isExamTypeLocked(pkg.exam_type)"
                     type="button"
                     @click="submitToKurikulum(pkg)"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition"
+                    :disabled="submittingKurikulumId === pkg.id || deletingPackageId === pkg.id"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     title="Ajukan ke Kurikulum"
                   >
-                    <Send class="w-3.5 h-3.5" />
-                    <span>Ajukan</span>
+                    <Loader2 v-if="submittingKurikulumId === pkg.id" class="w-3.5 h-3.5 animate-spin" />
+                    <Send v-else class="w-3.5 h-3.5" />
+                    <span>{{ submittingKurikulumId === pkg.id ? 'Mengajukan...' : 'Ajukan' }}</span>
                   </button>
                   <button
                     v-if="pkg.status_kurikulum !== 'approved' && !isExamTypeLocked(pkg.exam_type)"
                     type="button"
                     @click="deletePackage(pkg)"
-                    class="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition"
+                    :disabled="deletingPackageId === pkg.id || submittingKurikulumId === pkg.id"
+                    class="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     title="Hapus Paket Soal"
                   >
-                    <Trash2 class="w-4 h-4" />
+                    <Loader2 v-if="deletingPackageId === pkg.id" class="w-4 h-4 animate-spin" />
+                    <Trash2 v-else class="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -3539,11 +3543,14 @@ import {
   Settings,
   RotateCcw,
   Lock,
-  Unlock
+  Unlock,
+  Loader2
 } from 'lucide-vue-next';
 
 // Data State
 const loading = ref(false);
+const deletingPackageId = ref(null);
+const submittingKurikulumId = ref(null);
 const packages = ref([]);
 const activeExamTypeTab = ref('all');
 
@@ -6164,6 +6171,8 @@ const getStorageUrl = (path) => {
 };
 
 const submitToKurikulum = async (pkg) => {
+  if (submittingKurikulumId.value || deletingPackageId.value) return;
+
   const isConfirmed = await confirm({
     title: 'Ajukan ke Tim Kurikulum',
     message: `Ajukan paket soal "${pkg.title}" ke Tim Kurikulum untuk ditelaah dan diverifikasi?`,
@@ -6173,18 +6182,26 @@ const submitToKurikulum = async (pkg) => {
   });
   if (!isConfirmed) return;
 
+  submittingKurikulumId.value = pkg.id;
   try {
     const res = await api.post(`/teacher/exam-bank/${pkg.id}/submit-kurikulum`);
-    if (res.data?.status === 'success') {
-      toast.success(res.data.message || 'Paket soal berhasil diajukan ke Tim Kurikulum!');
-      fetchPackages();
+    const d = res?.data || res;
+    if (res?.status === 'success' || d?.status === 'success') {
+      toast.success(d?.message || res?.message || 'Paket soal berhasil diajukan ke Tim Kurikulum!');
+      await fetchPackages();
     }
   } catch (err) {
-    toast.error(err.response?.data?.message || 'Gagal mengajukan paket soal.');
+    if (err.response?.status !== 422) {
+      toast.error(err.response?.data?.message || 'Gagal mengajukan paket soal.');
+    }
+  } finally {
+    submittingKurikulumId.value = null;
   }
 };
 
 const deletePackage = async (pkg) => {
+  if (deletingPackageId.value || submittingKurikulumId.value) return;
+
   const isConfirmed = await confirm({
     title: 'Hapus Paket Soal',
     message: `Hapus paket soal "${pkg.title}" beserta seluruh butir soalnya? Tindakan ini tidak dapat dibatalkan.`,
@@ -6194,14 +6211,21 @@ const deletePackage = async (pkg) => {
   });
   if (!isConfirmed) return;
 
+  deletingPackageId.value = pkg.id;
   try {
     const res = await api.delete(`/teacher/exam-bank/${pkg.id}`);
-    if (res.data?.status === 'success') {
-      toast.success('Paket soal berhasil dihapus!');
-      fetchPackages();
+    const d = res?.data || res;
+    if (res?.status === 'success' || d?.status === 'success') {
+      packages.value = packages.value.filter(item => item.id !== pkg.id);
+      toast.success(d?.message || res?.message || 'Paket soal berhasil dihapus!');
+      await fetchPackages();
     }
   } catch (err) {
-    toast.error(err.response?.data?.message || 'Gagal menghapus paket soal.');
+    if (err.response?.status !== 422) {
+      toast.error(err.response?.data?.message || 'Gagal menghapus paket soal.');
+    }
+  } finally {
+    deletingPackageId.value = null;
   }
 };
 
