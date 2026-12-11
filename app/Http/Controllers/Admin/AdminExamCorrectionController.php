@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\ClassRoom;
 use App\Models\ExamPackage;
 use App\Models\ExamSubmission;
+use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use Illuminate\Http\Request;
@@ -54,14 +55,7 @@ class AdminExamCorrectionController extends Controller
 
         if ($request->boolean('all') || $request->get('per_page') === 'all' || $request->has('all')) {
             $collection = $query->orderBy('created_at', 'asc')->get();
-            $collection->transform(function ($exam) {
-                $subs = ExamSubmission::where('exam_package_id', $exam->id)->get();
-                $exam->avg_score = $subs->count() > 0 ? round($subs->avg('total_score'), 2) : 0;
-                $exam->passed_count = $subs->where('is_passed', true)->count();
-                $exam->remedial_count = $subs->where('is_passed', false)->count();
-                $exam->total_students = $subs->count();
-                return $exam;
-            });
+            $this->enrichExamCollection($collection);
 
             return response()->json([
                 'status' => 'success',
@@ -71,20 +65,67 @@ class AdminExamCorrectionController extends Controller
 
         $perPage = min(1000, max(1, (int) $request->get('per_page', 500)));
         $exams = $query->orderBy('created_at', 'asc')->paginate($perPage);
-
-        $exams->getCollection()->transform(function ($exam) {
-            $subs = ExamSubmission::where('exam_package_id', $exam->id)->get();
-            $exam->avg_score = $subs->count() > 0 ? round($subs->avg('total_score'), 2) : 0;
-            $exam->passed_count = $subs->where('is_passed', true)->count();
-            $exam->remedial_count = $subs->where('is_passed', false)->count();
-            $exam->total_students = $subs->count();
-            return $exam;
-        });
+        $this->enrichExamCollection($exams->getCollection());
 
         return response()->json([
             'status' => 'success',
             'data' => $exams
         ]);
+    }
+
+    /**
+     * Attach submission metrics and expected class student counts without N+1 queries.
+     */
+    private function enrichExamCollection($collection): void
+    {
+        if ($collection->isEmpty()) {
+            return;
+        }
+
+        $examIds = $collection->pluck('id')->all();
+        $submissionStats = ExamSubmission::whereIn('exam_package_id', $examIds)
+            ->selectRaw('exam_package_id, COUNT(*) as total_students, ROUND(AVG(total_score), 2) as avg_score, SUM(CASE WHEN is_passed = 1 THEN 1 ELSE 0 END) as passed_count, SUM(CASE WHEN is_passed = 0 THEN 1 ELSE 0 END) as remedial_count')
+            ->groupBy('exam_package_id')
+            ->get()
+            ->keyBy('exam_package_id');
+
+        $expectedByClass = [];
+        $expectedByGrade = [];
+
+        $collection->transform(function ($exam) use ($submissionStats, &$expectedByClass, &$expectedByGrade) {
+            $stat = $submissionStats->get($exam->id);
+            $exam->avg_score = $stat ? round((float) $stat->avg_score, 2) : 0;
+            $exam->passed_count = $stat ? (int) $stat->passed_count : 0;
+            $exam->remedial_count = $stat ? (int) $stat->remedial_count : 0;
+            $exam->total_students = $stat ? (int) $stat->total_students : 0;
+
+            if (!empty($exam->target_grade)) {
+                $grade = (string) $exam->target_grade;
+                if (!array_key_exists($grade, $expectedByGrade)) {
+                    $gradeClassIds = ClassRoom::where('grade_level', $grade)->pluck('id');
+                    $expectedByGrade[$grade] = $gradeClassIds->isEmpty()
+                        ? 0
+                        : Student::where(function ($q) {
+                            $q->whereNull('status')
+                                ->orWhereNotIn('status', ['lulus', 'mutasi', 'keluar', 'alumni', 'nonaktif', 'inactive']);
+                        })->where(function ($q) use ($gradeClassIds) {
+                            $q->whereIn('class_id', $gradeClassIds)
+                                ->orWhereIn('lokal_class_id', $gradeClassIds);
+                        })->count();
+                }
+                $exam->expected_students_count = $expectedByGrade[$grade];
+            } elseif ($exam->classRoom) {
+                $classId = (int) $exam->class_room_id;
+                if (!array_key_exists($classId, $expectedByClass)) {
+                    $expectedByClass[$classId] = $exam->classRoom->resolvedStudentsCount(true);
+                }
+                $exam->expected_students_count = $expectedByClass[$classId];
+            } else {
+                $exam->expected_students_count = 0;
+            }
+
+            return $exam;
+        });
     }
 
     /**

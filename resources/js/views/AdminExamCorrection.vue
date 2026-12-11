@@ -296,6 +296,15 @@
           <option value="am">Asesmen Madrasah (AM)</option>
           <option value="quiz">Kuis / Latihan</option>
         </select>
+
+        <!-- Filter Status Koreksi (Hijau / Kuning / Merah) -->
+        <select v-model="filterCorrectionStatus" class="bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600">
+          <option value="">Semua Status Koreksi</option>
+          <option value="done">🟢 Sudah Beres</option>
+          <option value="incomplete">⚠️ Belum Beres (Merah + Kuning)</option>
+          <option value="partial">🟡 Sebagian Terisi</option>
+          <option value="empty">🔴 Belum Dikoreksi (0 Siswa)</option>
+        </select>
       </div>
 
       <div class="flex items-center gap-2 w-full md:w-auto flex-wrap">
@@ -387,42 +396,50 @@
         v-for="group in groupedBySubject"
         :key="'subject-group-' + group.id"
         @click="openSubjectGroup(group)"
-        class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-lg hover:border-emerald-500/60 transition-all duration-200 flex flex-col justify-between overflow-hidden group cursor-pointer relative"
+        class="bg-white rounded-2xl border shadow-2xs hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden group cursor-pointer relative"
+        :class="group.groupCardBorderClass"
       >
-        <!-- Top Emerald Accent Bar -->
-        <div class="h-2 w-full bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700"></div>
+        <!-- Top Status-Colored Accent Bar -->
+        <div class="h-2 w-full" :class="group.groupBarClass"></div>
 
         <div class="p-5 flex-1 flex flex-col justify-between">
-          <!-- Card Header: Subject Info & Total Exams Badge -->
+          <!-- Card Header: Status Progress Badge & Total Exams -->
           <div>
-            <div class="flex items-start justify-between gap-2">
-              <span class="px-2.5 py-1 rounded-xl text-[10.5px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200/80 inline-flex items-center gap-1.5 shadow-2xs">
-                <BookOpen class="w-3.5 h-3.5 text-emerald-600" />
-                <span>Mata Pelajaran</span>
+            <div class="flex items-start justify-between gap-2 flex-wrap">
+              <span
+                class="px-2.5 py-1 rounded-xl text-[10.5px] font-extrabold border inline-flex items-center gap-1.5 shadow-2xs"
+                :class="group.groupBadgeClass"
+              >
+                <span class="w-2 h-2 rounded-full shrink-0" :class="group.groupDotClass"></span>
+                <span>{{ group.groupStatusLabel }}</span>
               </span>
 
               <span class="px-2.5 py-1 rounded-xl text-xs font-black bg-slate-900 text-white shadow-2xs">
-                {{ group.totalExams }} Paket Ujian
+                {{ group.totalExams }} Paket
               </span>
             </div>
 
             <!-- Subject Name -->
             <div class="flex items-start gap-3 mt-4">
-              <div class="w-11 h-11 rounded-2xl bg-emerald-100/70 text-emerald-900 border border-emerald-300/60 flex items-center justify-center font-black text-base uppercase flex-shrink-0 shadow-2xs group-hover:scale-105 group-hover:bg-emerald-600 group-hover:text-white transition-all">
+              <div class="w-11 h-11 rounded-2xl border flex items-center justify-center font-black text-base uppercase flex-shrink-0 shadow-2xs group-hover:scale-105 transition-all" :class="group.groupAvatarClass">
                 {{ group.name.charAt(0) }}
               </div>
               <div class="min-w-0 flex-1">
                 <h3 class="text-base font-black text-slate-900 group-hover:text-emerald-700 transition-colors line-clamp-2 leading-tight">
                   {{ group.name }}
                 </h3>
-                <!-- Rombel / Kelas yang diampu -->
+                <!-- Rombel / Kelas berwarna sesuai status koreksi -->
                 <div class="flex items-center gap-1 flex-wrap mt-1.5">
                   <span
-                    v-for="cls in group.classesList"
-                    :key="'cls-' + cls"
-                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 font-mono"
+                    v-for="chip in group.classChips"
+                    :key="'cls-' + chip.id"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border font-mono"
+                    :class="chip.state.chipClass"
+                    :title="`Kelas ${chip.className}: ${chip.state.label}`"
                   >
-                    Kelas {{ cls }}
+                    <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="chip.state.dotClass"></span>
+                    <span>{{ chip.className }}</span>
+                    <span class="opacity-80">({{ chip.state.counterText }})</span>
                   </span>
                 </div>
               </div>
@@ -526,6 +543,10 @@
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 font-mono">
                   Kelas {{ exam.class_room?.name || '-' }}
                 </span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border" :class="getExamCorrectionState(exam).badgeClass">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="getExamCorrectionState(exam).dotClass"></span>
+                  <span>{{ getExamCorrectionState(exam).shortLabel }}</span>
+                </span>
               </div>
               <div class="flex items-center gap-1 text-[10px] font-mono font-semibold text-slate-400 bg-slate-50 px-2 py-0.5 rounded border border-slate-150 flex-shrink-0">
                 <span>KKM {{ exam.kkm }}</span>
@@ -569,8 +590,8 @@
             <div class="grid grid-cols-3 gap-2 text-center">
               <div class="bg-slate-50/80 rounded-xl p-2 border border-slate-100">
                 <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Siswa Ikut</span>
-                <span class="text-xs font-black text-slate-800 font-mono tabular-nums mt-0.5 block">
-                  {{ exam.submissions_count || 0 }} Siswa
+                <span class="text-xs font-black font-mono tabular-nums mt-0.5 block" :class="getExamCorrectionState(exam).textClass">
+                  {{ getExamCorrectionState(exam).counterLabel }}
                 </span>
               </div>
               <div class="bg-slate-50/80 rounded-xl p-2 border border-slate-100">
@@ -680,8 +701,14 @@
                 <div class="font-semibold text-slate-800">{{ exam.teacher?.full_name || exam.teacher?.name || '-' }}</div>
                 <div v-if="exam.teacher?.nip" class="text-[10px] text-slate-400 font-mono">NIP: {{ exam.teacher?.nip }}</div>
               </td>
-              <td class="px-4 py-3.5 text-center font-bold text-slate-700 font-mono tabular-nums">
-                {{ exam.submissions_count || 0 }} Siswa
+              <td class="px-4 py-3.5 text-center font-bold font-mono tabular-nums">
+                <span
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                  :class="getExamCorrectionState(exam).badgeClass"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full" :class="getExamCorrectionState(exam).dotClass"></span>
+                  <span>{{ getExamCorrectionState(exam).counterLabel }}</span>
+                </span>
               </td>
               <td class="px-4 py-3.5 text-center">
                 <span class="text-xs sm:text-sm font-bold font-mono tabular-nums" :class="Number(exam.avg_score) >= Number(exam.kkm) ? 'text-emerald-700' : 'text-amber-700'">
@@ -784,6 +811,12 @@
           </div>
 
           <div class="flex items-center gap-4 text-[11px] font-mono font-bold text-emerald-300">
+            <span
+              class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border"
+              :class="selectedSubjectGroup?.groupBadgeClass"
+            >
+              {{ selectedSubjectGroup?.groupStatusLabel }}
+            </span>
             <span>{{ selectedSubjectGroup?.totalSubmissions }} Total Siswa</span>
             <span>&bull;</span>
             <span>Rerata {{ selectedSubjectGroup?.avgScore }}</span>
@@ -792,12 +825,50 @@
           </div>
         </div>
 
+        <!-- Quick Status Filter Tabs inside Subject Modal -->
+        <div class="px-6 sm:px-8 py-2.5 bg-white border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap text-xs">
+            <button
+              type="button"
+              @click="modalCorrectionFilter = 'all'"
+              class="px-3 py-1 rounded-full font-bold border transition cursor-pointer"
+              :class="modalCorrectionFilter === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+            >
+              Semua ({{ selectedSubjectGroup?.exams?.length || 0 }})
+            </button>
+            <button
+              type="button"
+              @click="modalCorrectionFilter = 'incomplete'"
+              class="px-3 py-1 rounded-full font-bold border transition cursor-pointer"
+              :class="modalCorrectionFilter === 'incomplete' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'"
+            >
+              Belum Beres ({{ (selectedSubjectGroup?.emptyExamsCount || 0) + (selectedSubjectGroup?.partialExamsCount || 0) }})
+            </button>
+            <button
+              type="button"
+              @click="modalCorrectionFilter = 'done'"
+              class="px-3 py-1 rounded-full font-bold border transition cursor-pointer"
+              :class="modalCorrectionFilter === 'done' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'"
+            >
+              Sudah Beres ({{ selectedSubjectGroup?.completedExamsCount || 0 }})
+            </button>
+          </div>
+          <span class="text-[11px] text-slate-400 font-medium hidden sm:inline">Hijau = Selesai • Kuning = Sebagian • Merah = Belum Dikoreksi</span>
+        </div>
+
         <!-- Exam History Cards List -->
         <div class="p-6 sm:p-8 space-y-4 overflow-y-auto flex-1 bg-slate-50/50">
           <div
-            v-for="exam in selectedSubjectGroup?.exams"
+            v-if="modalFilteredExams.length === 0"
+            class="py-10 text-center text-xs text-slate-500 bg-white rounded-2xl border border-dashed border-slate-200"
+          >
+            Tidak ada paket ujian pada kategori status ini.
+          </div>
+          <div
+            v-for="exam in modalFilteredExams"
             :key="'modal-exam-' + exam.id"
-            class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+            class="bg-white rounded-2xl border border-l-4 p-4 sm:p-5 shadow-2xs hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+            :class="[getExamCorrectionState(exam).modalCardClass]"
           >
             <!-- Exam Info -->
             <div class="space-y-2 flex-1 min-w-0">
@@ -807,6 +878,13 @@
                 </span>
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-slate-100 text-slate-800 border border-slate-200 font-mono">
                   Kelas {{ exam.class_room?.name || '-' }}
+                </span>
+                <span
+                  class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border"
+                  :class="getExamCorrectionState(exam).badgeClass"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full" :class="getExamCorrectionState(exam).dotClass"></span>
+                  <span>{{ getExamCorrectionState(exam).label }}</span>
                 </span>
                 <span class="text-[10px] font-mono text-slate-400 bg-slate-50 px-2 py-0.5 rounded border border-slate-150">
                   KKM {{ exam.kkm }} &bull; {{ exam.total_questions }} Soal
@@ -824,8 +902,8 @@
               </div>
 
               <!-- Mini Stats -->
-              <div class="flex items-center gap-4 pt-1 text-xs font-mono font-semibold">
-                <span class="text-slate-600"><strong>{{ exam.submissions_count || 0 }}</strong> Siswa Ikut</span>
+              <div class="flex items-center gap-4 pt-1 text-xs font-mono font-semibold flex-wrap">
+                <span :class="getExamCorrectionState(exam).textClass"><strong>{{ getExamCorrectionState(exam).counterLabel }}</strong></span>
                 <span class="text-emerald-700"><strong>{{ exam.passed_count || 0 }}</strong> Tuntas</span>
                 <span class="text-rose-600"><strong>{{ exam.remedial_count || 0 }}</strong> Remedial</span>
                 <span class="text-slate-700">Rata-rata: <strong>{{ exam.avg_score || '0.00' }}</strong></span>
@@ -1329,6 +1407,7 @@ const activeExamTypeTab = ref('all'); // 'all' | 'sts' | 'sas' | 'other'
 const filterClass = ref('');
 const filterSubject = ref('');
 const filterType = ref('');
+const filterCorrectionStatus = ref('');
 const searchQuery = ref('');
 
 const showDetailModal = ref(false);
@@ -1540,10 +1619,74 @@ const examTypeCounts = computed(() => {
   return counts;
 });
 
+function getExamCorrectionState(exam) {
+  const submitted = Number(exam?.submissions_count ?? exam?.total_students ?? 0) || 0;
+  const expected = Number(exam?.expected_students_count ?? 0) || 0;
+  const counterText = expected > 0 ? `${submitted}/${expected}` : `${submitted}`;
+  const counterLabel = expected > 0 ? `${submitted}/${expected} Siswa` : `${submitted} Siswa`;
+
+  if (submitted <= 0) {
+    return {
+      status: 'empty',
+      submitted,
+      expected,
+      counterText,
+      counterLabel,
+      shortLabel: `Belum (${counterText})`,
+      label: `Belum Dikoreksi (${counterText})`,
+      dotClass: 'bg-rose-500',
+      textClass: 'text-rose-700',
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      chipClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      modalCardClass: 'border-rose-200/80 border-l-rose-500 bg-rose-50/15 hover:border-rose-300',
+    };
+  }
+
+  if (expected > 0 && submitted < expected) {
+    return {
+      status: 'partial',
+      submitted,
+      expected,
+      counterText,
+      counterLabel,
+      shortLabel: `Sebagian (${counterText})`,
+      label: `Sebagian Terisi (${counterText})`,
+      dotClass: 'bg-amber-500',
+      textClass: 'text-amber-700',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      chipClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      modalCardClass: 'border-amber-200/80 border-l-amber-400 bg-amber-50/15 hover:border-amber-300',
+    };
+  }
+
+  return {
+    status: 'done',
+    submitted,
+    expected,
+    counterText,
+    counterLabel,
+    shortLabel: `Beres (${counterText})`,
+    label: `Sudah Beres (${counterText})`,
+    dotClass: 'bg-emerald-500',
+    textClass: 'text-emerald-700',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    chipClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    modalCardClass: 'border-slate-200 border-l-emerald-500 hover:border-emerald-300',
+  };
+}
+
 const filteredExams = computed(() => {
   return baseScopedExams.value.filter(e => {
     if (!matchesExamGroup(e, activeExamTypeTab.value)) return false;
     if (filterType.value && e.exam_type !== filterType.value) return false;
+    if (filterCorrectionStatus.value) {
+      const st = getExamCorrectionState(e).status;
+      if (filterCorrectionStatus.value === 'incomplete') {
+        if (st === 'done') return false;
+      } else if (st !== filterCorrectionStatus.value) {
+        return false;
+      }
+    }
     if (searchQuery.value) {
       const q = searchQuery.value.toLowerCase();
       const matchTitle = e.title?.toLowerCase().includes(q);
@@ -1622,9 +1765,21 @@ function collapseAll() {
 // State untuk Modal Riwayat Paket per Mapel (Drawer)
 const selectedSubjectGroup = ref(null);
 const showSubjectGroupModal = ref(false);
+const modalCorrectionFilter = ref('all');
+
+const modalFilteredExams = computed(() => {
+  const list = selectedSubjectGroup.value?.exams || [];
+  if (modalCorrectionFilter.value === 'all') return list;
+  return list.filter(exam => {
+    const st = getExamCorrectionState(exam).status;
+    if (modalCorrectionFilter.value === 'done') return st === 'done';
+    return st !== 'done';
+  });
+});
 
 function openSubjectGroup(group) {
   selectedSubjectGroup.value = group;
+  modalCorrectionFilter.value = 'all';
   showSubjectGroupModal.value = true;
 }
 
@@ -1687,13 +1842,72 @@ const groupedBySubject = computed(() => {
     const avgScore = g.scoredExamsCount > 0 ? (g.scoreSum / g.scoredExamsCount).toFixed(2) : '0.00';
     const totalSubs = g.totalSubmissions;
     const passRate = totalSubs > 0 ? Math.round((g.totalPassed / totalSubs) * 100) : 0;
+
+    let completedExamsCount = 0;
+    let partialExamsCount = 0;
+    let emptyExamsCount = 0;
+
+    const classChips = g.exams.map(ex => {
+      const state = getExamCorrectionState(ex);
+      if (state.status === 'done') completedExamsCount += 1;
+      else if (state.status === 'partial') partialExamsCount += 1;
+      else emptyExamsCount += 1;
+
+      const clsLabel = ex.class_room?.name
+        ? `Kelas ${ex.class_room.name}`
+        : (ex.target_grade ? `Kelas ${ex.target_grade} (Global)` : '-');
+      return {
+        id: ex.id,
+        className: clsLabel,
+        state,
+      };
+    }).sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }));
+
+    const totalExams = g.exams.length;
+    let groupStatus = 'partial';
+    let groupStatusLabel = `Sebagian (${completedExamsCount}/${totalExams})`;
+    let groupBarClass = 'bg-gradient-to-r from-amber-400 to-orange-500';
+    let groupCardBorderClass = 'border-amber-200/90 hover:border-amber-400';
+    let groupBadgeClass = 'bg-amber-50 text-amber-800 border-amber-200';
+    let groupDotClass = 'bg-amber-500';
+    let groupAvatarClass = 'bg-amber-100/80 text-amber-900 border-amber-300/70 group-hover:bg-amber-500 group-hover:text-white';
+
+    if (totalExams > 0 && completedExamsCount === totalExams) {
+      groupStatus = 'done';
+      groupStatusLabel = `Beres (${completedExamsCount}/${totalExams})`;
+      groupBarClass = 'bg-gradient-to-r from-emerald-500 via-teal-600 to-emerald-700';
+      groupCardBorderClass = 'border-emerald-200/90 hover:border-emerald-500';
+      groupBadgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      groupDotClass = 'bg-emerald-500';
+      groupAvatarClass = 'bg-emerald-100/70 text-emerald-900 border-emerald-300/60 group-hover:bg-emerald-600 group-hover:text-white';
+    } else if (completedExamsCount === 0 && partialExamsCount === 0) {
+      groupStatus = 'empty';
+      groupStatusLabel = `Belum Koreksi (0/${totalExams})`;
+      groupBarClass = 'bg-gradient-to-r from-rose-500 to-red-600';
+      groupCardBorderClass = 'border-rose-200/90 hover:border-rose-400';
+      groupBadgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
+      groupDotClass = 'bg-rose-500';
+      groupAvatarClass = 'bg-rose-100/80 text-rose-900 border-rose-300/70 group-hover:bg-rose-600 group-hover:text-white';
+    }
+
     return {
       id: g.id,
       name: g.name,
       exams: g.exams,
       teachersList: Array.from(g.teachersMap.values()),
       classesList: Array.from(g.classesSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
-      totalExams: g.exams.length,
+      classChips,
+      completedExamsCount,
+      partialExamsCount,
+      emptyExamsCount,
+      groupStatus,
+      groupStatusLabel,
+      groupBarClass,
+      groupCardBorderClass,
+      groupBadgeClass,
+      groupDotClass,
+      groupAvatarClass,
+      totalExams,
       totalSubmissions: totalSubs,
       totalPassed: g.totalPassed,
       totalRemedial: g.totalRemedial,
