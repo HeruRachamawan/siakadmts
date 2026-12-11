@@ -167,8 +167,21 @@ class ExamCorrectionController extends Controller
         $activeYear = AcademicYear::where('is_active', true)->first()
             ?? AcademicYear::orderBy('id', 'desc')->first();
 
-        // Append average score & passed count
-        $exams->getCollection()->transform(function ($exam) use ($activeYear) {
+        $collection = $exams->getCollection();
+        $examIds = $collection->pluck('id')->all();
+        $submissionStats = empty($examIds)
+            ? collect()
+            : ExamSubmission::whereIn('exam_package_id', $examIds)
+                ->selectRaw('exam_package_id, COUNT(*) as total_students, ROUND(AVG(total_score), 2) as avg_score, SUM(CASE WHEN is_passed = 1 THEN 1 ELSE 0 END) as passed_count')
+                ->groupBy('exam_package_id')
+                ->get()
+                ->keyBy('exam_package_id');
+
+        $expectedByClass = [];
+        $expectedByGrade = [];
+
+        // Append average score, passed count, and expected class student count
+        $collection->transform(function ($exam) use ($activeYear, $submissionStats, &$expectedByClass, &$expectedByGrade) {
             if (!$exam->academicYear && $activeYear) {
                 $exam->setRelation('academicYear', $activeYear);
                 if (!$exam->academic_year_id) {
@@ -176,9 +189,36 @@ class ExamCorrectionController extends Controller
                     $exam->saveQuietly();
                 }
             }
-            $submissions = ExamSubmission::where('exam_package_id', $exam->id)->get();
-            $exam->avg_score = $submissions->count() > 0 ? round($submissions->avg('total_score'), 2) : 0;
-            $exam->passed_count = $submissions->where('is_passed', true)->count();
+
+            $stat = $submissionStats->get($exam->id);
+            $exam->avg_score = $stat ? round((float) $stat->avg_score, 2) : 0;
+            $exam->passed_count = $stat ? (int) $stat->passed_count : 0;
+
+            if (!empty($exam->target_grade)) {
+                $grade = (string) $exam->target_grade;
+                if (!array_key_exists($grade, $expectedByGrade)) {
+                    $gradeClassIds = \App\Models\ClassRoom::where('grade_level', $grade)->pluck('id');
+                    $expectedByGrade[$grade] = $gradeClassIds->isEmpty()
+                        ? 0
+                        : Student::where(function ($q) {
+                            $q->whereNull('status')
+                                ->orWhereNotIn('status', ['lulus', 'mutasi', 'keluar', 'alumni', 'nonaktif', 'inactive']);
+                        })->where(function ($q) use ($gradeClassIds) {
+                            $q->whereIn('class_id', $gradeClassIds)
+                                ->orWhereIn('lokal_class_id', $gradeClassIds);
+                        })->count();
+                }
+                $exam->expected_students_count = $expectedByGrade[$grade];
+            } elseif ($exam->classRoom) {
+                $classId = (int) $exam->class_room_id;
+                if (!array_key_exists($classId, $expectedByClass)) {
+                    $expectedByClass[$classId] = $exam->classRoom->resolvedStudentsCount(true);
+                }
+                $exam->expected_students_count = $expectedByClass[$classId];
+            } else {
+                $exam->expected_students_count = 0;
+            }
+
             return $exam;
         });
 

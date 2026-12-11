@@ -253,6 +253,49 @@
         </div>
       </div>
 
+      <!-- Quick Filter Progres Koreksi (Merah / Kuning / Hijau) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-bold text-slate-500 mr-1">Progres Koreksi:</span>
+          <button
+            type="button"
+            @click="correctionStatusFilter = 'all'"
+            class="px-3 py-1 rounded-full font-bold border transition cursor-pointer"
+            :class="correctionStatusFilter === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+          >
+            Semua ({{ correctionStatusCounts.total }})
+          </button>
+          <button
+            type="button"
+            @click="correctionStatusFilter = 'empty'"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold border transition cursor-pointer"
+            :class="correctionStatusFilter === 'empty' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'"
+          >
+            <span class="w-2 h-2 rounded-full" :class="correctionStatusFilter === 'empty' ? 'bg-white' : 'bg-rose-500'"></span>
+            Belum Dikoreksi ({{ correctionStatusCounts.empty }})
+          </button>
+          <button
+            type="button"
+            @click="correctionStatusFilter = 'partial'"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold border transition cursor-pointer"
+            :class="correctionStatusFilter === 'partial' ? 'bg-amber-500 text-white border-amber-500' : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
+          >
+            <span class="w-2 h-2 rounded-full" :class="correctionStatusFilter === 'partial' ? 'bg-white' : 'bg-amber-500'"></span>
+            Proses ({{ correctionStatusCounts.partial }})
+          </button>
+          <button
+            type="button"
+            @click="correctionStatusFilter = 'done'"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold border transition cursor-pointer"
+            :class="correctionStatusFilter === 'done' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'"
+          >
+            <span class="w-2 h-2 rounded-full" :class="correctionStatusFilter === 'done' ? 'bg-white' : 'bg-emerald-500'"></span>
+            Selesai ({{ correctionStatusCounts.done }})
+          </button>
+        </div>
+        <span class="text-[11px] text-slate-400 font-medium hidden sm:inline">Merah = Belum • Kuning = Proses • Hijau = Selesai</span>
+      </div>
+
       <!-- Quick Filter Tabs per Kelas -->
       <div v-if="classTabs.length > 2" class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
         <button
@@ -281,7 +324,7 @@
         <h3 class="text-sm font-bold text-slate-700">Tidak Ada Paket Ujian</h3>
         <p class="text-xs text-slate-400 mt-1">Tidak ditemukan paket ujian yang cocok dengan kriteria filter.</p>
         <button
-          v-if="filterClass || filterSubject || filterType || searchQuery || activeExamTypeTab !== 'all'"
+          v-if="filterClass || filterSubject || filterType || searchQuery || activeExamTypeTab !== 'all' || correctionStatusFilter !== 'all'"
           type="button"
           @click="resetFilters"
           class="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 cursor-pointer transition-colors shadow-2xs"
@@ -296,16 +339,13 @@
         <div
           v-for="exam in filteredExams"
           :key="'grid-exam-' + exam.id"
-          class="bg-white rounded-2xl border border-slate-200 hover:border-teal-400 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between overflow-hidden group"
+          class="bg-white rounded-2xl border shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between overflow-hidden group"
+          :class="getExamCorrectionState(exam).cardBorderClass"
         >
-          <!-- Top Accent Bar -->
+          <!-- Top Accent Bar (Merah / Kuning / Hijau) -->
           <div
             class="h-1.5 w-full"
-            :class="[
-              exam.exam_type === 'sts' || exam.exam_type === 'asts' ? 'bg-emerald-500' :
-              exam.exam_type === 'sas' || exam.exam_type === 'asas' ? 'bg-blue-500' :
-              exam.exam_type === 'am' ? 'bg-purple-500' : 'bg-teal-500'
-            ]"
+            :class="getExamCorrectionState(exam).topBarClass"
           ></div>
 
           <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
@@ -358,7 +398,9 @@
                 </div>
                 <div class="p-2 rounded-xl bg-slate-50 border border-slate-100">
                   <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Siswa Ikut</span>
-                  <span class="text-xs font-black text-slate-800 font-mono">{{ exam.submissions_count || 0 }}</span>
+                  <span class="text-xs font-black font-mono" :class="getExamCorrectionState(exam).textClass">
+                    {{ getExamCorrectionState(exam).counterCompact }}
+                  </span>
                 </div>
                 <div class="p-2 rounded-xl bg-slate-50 border border-slate-100">
                   <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Rata-rata</span>
@@ -368,15 +410,25 @@
                 </div>
               </div>
 
-              <!-- Input Status Badge -->
-              <div class="flex items-center justify-between text-[11px] font-semibold">
-                <span class="text-slate-500">Status Koreksi:</span>
-                <span
-                  class="px-2 py-0.5 rounded-full text-[10px] font-black"
-                  :class="exam.submissions_count > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
-                >
-                  {{ exam.submissions_count > 0 ? `✓ ${exam.submissions_count} Lembar Terisi` : 'Belum Ada Jawaban' }}
-                </span>
+              <!-- Input Status Badge & Progress Bar -->
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-semibold">
+                  <span class="text-slate-500">Status Koreksi:</span>
+                  <span
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border"
+                    :class="getExamCorrectionState(exam).badgeClass"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full" :class="getExamCorrectionState(exam).dotClass"></span>
+                    <span>{{ getExamCorrectionState(exam).label }}</span>
+                  </span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    class="h-full rounded-full transition-all duration-300"
+                    :class="getExamCorrectionState(exam).barClass"
+                    :style="{ width: (getExamCorrectionState(exam).percent > 0 ? getExamCorrectionState(exam).percent : 4) + '%' }"
+                  ></div>
+                </div>
               </div>
             </div>
           </div>
@@ -482,8 +534,9 @@
                 <div class="text-[10px] text-slate-400">PG {{ exam.pg_weight }}% | Essay {{ exam.essay_weight }}%</div>
               </td>
               <td class="px-4 py-4 text-center">
-                <span :class="exam.submissions_count > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold border">
-                  {{ exam.submissions_count || 0 }} Siswa Terisi
+                <span :class="getExamCorrectionState(exam).badgeClass" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-extrabold border">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="getExamCorrectionState(exam).dotClass"></span>
+                  <span>{{ getExamCorrectionState(exam).tableLabel }}</span>
                 </span>
               </td>
               <td class="px-4 py-4 text-center">
@@ -5721,8 +5774,8 @@ async function submitSplitGlobalExam() {
   }
 }
 
-const filteredExams = computed(() => {
-  const list = exams.value.filter(e => {
+const baseFilteredExams = computed(() => {
+  return exams.value.filter(e => {
     if (!doesExamMatchClassFilter(e, filterClass.value)) return false;
     if (filterSubject.value !== '' && filterSubject.value !== null && filterSubject.value !== undefined) {
       if (String(e.subject_id) !== String(filterSubject.value)) return false;
@@ -5736,6 +5789,85 @@ const filteredExams = computed(() => {
     if (filterType.value && e.exam_type !== filterType.value) return false;
     if (searchQuery.value && !e.title?.toLowerCase().includes(searchQuery.value.toLowerCase())) return false;
     return true;
+  });
+});
+
+const correctionStatusFilter = ref('all'); // 'all' | 'empty' | 'partial' | 'done'
+
+function getExamCorrectionState(exam) {
+  const submitted = Number(exam?.submissions_count ?? 0) || 0;
+  const expected = Number(exam?.expected_students_count ?? 0) || 0;
+  const counterCompact = expected > 0 ? `${submitted}/${expected}` : `${submitted}`;
+  const percent = expected > 0
+    ? Math.min(100, Math.round((submitted / expected) * 100))
+    : (submitted > 0 ? 100 : 0);
+
+  if (submitted <= 0) {
+    return {
+      status: 'empty',
+      submitted,
+      expected,
+      percent: 0,
+      counterCompact,
+      label: expected > 0 ? `Belum Dikoreksi (${submitted}/${expected})` : 'Belum Dikoreksi (0)',
+      tableLabel: expected > 0 ? `Belum (${submitted}/${expected})` : '0 Siswa',
+      topBarClass: 'bg-gradient-to-r from-rose-500 to-red-600',
+      cardBorderClass: 'border-rose-200/90 hover:border-rose-400',
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      dotClass: 'bg-rose-500',
+      textClass: 'text-rose-700',
+      barClass: 'bg-rose-400',
+    };
+  }
+
+  if (expected > 0 && submitted < expected) {
+    return {
+      status: 'partial',
+      submitted,
+      expected,
+      percent,
+      counterCompact,
+      label: `Proses (${submitted}/${expected} Siswa)`,
+      tableLabel: `Proses (${submitted}/${expected})`,
+      topBarClass: 'bg-gradient-to-r from-amber-400 to-orange-500',
+      cardBorderClass: 'border-amber-200/90 hover:border-amber-400',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      dotClass: 'bg-amber-500',
+      textClass: 'text-amber-700',
+      barClass: 'bg-amber-500',
+    };
+  }
+
+  return {
+    status: 'done',
+    submitted,
+    expected,
+    percent: 100,
+    counterCompact,
+    label: expected > 0 ? `Selesai (${submitted}/${expected} Siswa)` : `Selesai (${submitted} Siswa)`,
+    tableLabel: expected > 0 ? `Selesai (${submitted}/${expected})` : `${submitted} Siswa`,
+    topBarClass: 'bg-gradient-to-r from-emerald-500 to-teal-600',
+    cardBorderClass: 'border-emerald-200/90 hover:border-emerald-400',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    dotClass: 'bg-emerald-500',
+    textClass: 'text-emerald-700',
+    barClass: 'bg-emerald-500',
+  };
+}
+
+const correctionStatusCounts = computed(() => {
+  const counts = { total: baseFilteredExams.value.length, empty: 0, partial: 0, done: 0 };
+  baseFilteredExams.value.forEach(e => {
+    const st = getExamCorrectionState(e).status;
+    counts[st] += 1;
+  });
+  return counts;
+});
+
+const filteredExams = computed(() => {
+  const list = baseFilteredExams.value.filter(e => {
+    if (correctionStatusFilter.value === 'all') return true;
+    return getExamCorrectionState(e).status === correctionStatusFilter.value;
   });
 
   // Client-side sorting guarantee
@@ -5787,6 +5919,7 @@ function selectClassTab(tab) {
 
 function resetFilters() {
   activeExamTypeTab.value = 'all';
+  correctionStatusFilter.value = 'all';
   filterClass.value = '';
   filterSubject.value = '';
   filterType.value = '';
