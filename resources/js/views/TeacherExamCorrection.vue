@@ -1228,9 +1228,22 @@
               </div>
             </div>
 
-            <span class="text-[11px] font-medium text-slate-500 whitespace-nowrap">
-              Menampilkan <strong>{{ displayedGradingStudents.length }}</strong> dari {{ filteredActiveStudents.length }} siswa
-            </span>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <button
+                v-if="emptySubmittedStudents.length > 0"
+                type="button"
+                @click="cleanEmptySubmittedStudents"
+                :disabled="cleaningEmptyStudents"
+                class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer border bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 shadow-2xs flex items-center gap-1.5 disabled:opacity-50"
+                title="Kembalikan siswa yang tersimpan dengan nilai 0 karena jawaban & skornya masih kosong menjadi Belum Dikoreksi"
+              >
+                <RotateCcw class="w-3.5 h-3.5 text-amber-700" />
+                <span>{{ cleaningEmptyStudents ? 'Membersihkan...' : `Bersihkan ${emptySubmittedStudents.length} Nilai Kosong` }}</span>
+              </button>
+              <span class="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                Menampilkan <strong>{{ displayedGradingStudents.length }}</strong> dari {{ filteredActiveStudents.length }} siswa
+              </span>
+            </div>
           </div>
         </div>
 
@@ -5477,6 +5490,61 @@ const hasUnsavedTableChanges = computed(() => {
   return getStudentsDataSnapshot() !== initialStudentsSnapshot.value;
 });
 
+function hasStudentCorrectionInput(student) {
+  if (!student) return false;
+  if (String(student.answer_string || '').trim() !== '') return true;
+  if (student.student_answers && typeof student.student_answers === 'object') {
+    for (const val of Object.values(student.student_answers)) {
+      if (val !== null && val !== undefined && String(val).trim() !== '') return true;
+    }
+  }
+  if (student.essay_scores && typeof student.essay_scores === 'object') {
+    for (const val of Object.values(student.essay_scores)) {
+      if (val !== null && val !== undefined && val !== '' && !Number.isNaN(Number(val))) return true;
+    }
+  }
+  return student.remedial_score !== null && student.remedial_score !== undefined && student.remedial_score !== '';
+}
+
+const emptySubmittedStudents = computed(() => {
+  return (filteredActiveStudents.value || []).filter(s => s.has_submitted && !hasStudentCorrectionInput(s));
+});
+const cleaningEmptyStudents = ref(false);
+
+async function cleanEmptySubmittedStudents() {
+  const targets = emptySubmittedStudents.value;
+  if (!targets.length || !activeExam.value?.id) return;
+
+  const isConfirmed = await confirm({
+    title: 'Bersihkan Data Koreksi Kosong',
+    message: `Ditemukan ${targets.length} siswa yang berstatus sudah dikoreksi dengan nilai 0 padahal seluruh jawaban & skornya masih kosong. Kembalikan ${targets.length} siswa ini ke status "Belum Dikoreksi"?`,
+    type: 'warning',
+    confirmText: `Ya, Bersihkan (${targets.length})`,
+    cancelText: 'Batal'
+  });
+  if (!isConfirmed) return;
+
+  cleaningEmptyStudents.value = true;
+  try {
+    const payload = targets.map(s => ({
+      student_id: s.id,
+      answers: {},
+      essay_scores: {},
+      remedial_score: null
+    }));
+    const res = await api.post(`/teacher/exam-corrections/${activeExam.value.id}/grade`, {
+      submissions: payload
+    });
+    toast.success(res?.message || `${targets.length} siswa kosong berhasil dikembalikan ke status Belum Dikoreksi.`);
+    await openExamDetail(activeExam.value.id);
+    activeTab.value = 'grading';
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'Gagal membersihkan data koreksi kosong.');
+  } finally {
+    cleaningEmptyStudents.value = false;
+  }
+}
+
 function takeStudentSnapshot(student) {
   if (!student) return '';
   return JSON.stringify({
@@ -5554,10 +5622,16 @@ async function saveCurrentStudentCorrection(andNext = false) {
   if (!selectedStudent.value || !activeExam.value) return;
 
   const s = selectedStudent.value;
+  syncStudentAnswerString(s);
+
+  if (!hasStudentCorrectionInput(s) && !s.has_submitted) {
+    toast.warning('Isi minimal 1 jawaban atau skor sebelum menyimpan. Gunakan tombol Berikutnya untuk berpindah siswa.');
+    return;
+  }
+
   const nextCandidate = andNext
     ? displayedGradingStudents.value[selectedStudentIndex.value + 1] || null
     : null;
-  syncStudentAnswerString(s);
   savingSingleStudent.value = true;
 
   try {
@@ -5573,12 +5647,23 @@ async function saveCurrentStudentCorrection(andNext = false) {
       submissions: [submission]
     });
 
-    toast.success(`Nilai ${s.name} berhasil disimpan & dihitung!`);
-
+    const cleanedEmpty = Number(res?.cleaned_empty_count || 0) > 0 || !hasStudentCorrectionInput(s);
     const updatedRows = Array.isArray(res?.data)
       ? res.data
       : (Array.isArray(res?.data?.data) ? res.data.data : []);
-    if (updatedRows.length > 0) {
+
+    if (cleanedEmpty && updatedRows.length === 0) {
+      s.has_submitted = false;
+      s.submission_id = null;
+      s.correct_pg_count = 0;
+      s.wrong_pg_count = 0;
+      s.pg_score = 0;
+      s.essay_score = 0;
+      s.total_score = null;
+      s.remedial_score = null;
+      s.is_passed = false;
+      toast.info(`Koreksi ${s.name} dikembalikan ke Belum Dikoreksi karena seluruh jawaban kosong.`);
+    } else if (updatedRows.length > 0) {
       const updatedSub = updatedRows.find(r => Number(r.student_id) === Number(s.id));
       if (updatedSub) {
         s.correct_pg_count = updatedSub.correct_pg_count;
@@ -5590,11 +5675,14 @@ async function saveCurrentStudentCorrection(andNext = false) {
         s.is_passed = updatedSub.is_passed;
         s.has_submitted = true;
       }
+      toast.success(`Nilai ${s.name} berhasil disimpan & dihitung!`);
+      markStudentsRecentlySaved([s.id]);
     } else {
       s.has_submitted = true;
+      toast.success(`Nilai ${s.name} berhasil disimpan & dihitung!`);
+      markStudentsRecentlySaved([s.id]);
     }
 
-    markStudentsRecentlySaved([s.id]);
     studentInitialSnapshot.value = takeStudentSnapshot(s);
     initialStudentsSnapshot.value = getStudentsDataSnapshot();
 
@@ -6646,12 +6734,20 @@ async function saveAnswerKeys() {
 
 async function submitAllGrades() {
   const dirtyIds = activeStudents.value
-    .filter(s => isStudentDraftDirty(s))
+    .filter(s => isStudentDraftDirty(s) && hasStudentCorrectionInput(s))
     .map(s => s.id);
+
+  // Kirim hanya siswa yang memiliki isian jawaban/skor ATAU yang sebelumnya sudah tersimpan di DB
+  // (siswa yang masih kosong total dilewati agar tidak tersimpan sebagai nilai 0 palsu)
+  const targetStudents = activeStudents.value.filter(s => hasStudentCorrectionInput(s) || s.has_submitted);
+  if (targetStudents.length === 0) {
+    toast.warning('Belum ada jawaban atau skor siswa yang diisi untuk dikoreksi.');
+    return;
+  }
 
   gradingProcessing.value = true;
   try {
-    const submissionsPayload = activeStudents.value.map(s => {
+    const submissionsPayload = targetStudents.map(s => {
       const hasAnswersObj = s.student_answers && Object.keys(s.student_answers).length > 0;
       return {
         student_id: s.id,
@@ -6661,17 +6757,17 @@ async function submitAllGrades() {
       };
     });
 
-    await api.post(`/teacher/exam-corrections/${activeExam.value.id}/grade`, {
+    const res = await api.post(`/teacher/exam-corrections/${activeExam.value.id}/grade`, {
       submissions: submissionsPayload
     });
 
-    toast.success('Koreksi instan berhasil diproses!');
+    toast.success(res?.message || res?.data?.message || 'Koreksi instan berhasil diproses!');
     await openExamDetail(activeExam.value.id);
     activeTab.value = 'grading';
     markStudentsRecentlySaved(
       dirtyIds.length > 0
         ? dirtyIds
-        : activeStudents.value.filter(s => s.has_submitted).map(s => s.id)
+        : activeStudents.value.filter(s => s.has_submitted && hasStudentCorrectionInput(s)).map(s => s.id)
     );
   } catch (err) {
     toast.error(err.response?.data?.message || 'Gagal memproses koreksi.');

@@ -878,6 +878,24 @@ class ExamCorrectionController extends Controller
     }
 
     /**
+     * Determine whether a submitted student payload has at least one answer, manual score, or remedial score.
+     */
+    private function hasMeaningfulSubmissionInput(array $answers, array $essayScores, $remedialScore): bool
+    {
+        foreach ($answers as $val) {
+            if ($val !== null && trim((string)$val) !== '') {
+                return true;
+            }
+        }
+        foreach ($essayScores as $val) {
+            if ($val !== null && $val !== '' && is_numeric($val)) {
+                return true;
+            }
+        }
+        return $remedialScore !== null && $remedialScore !== '' && is_numeric($remedialScore);
+    }
+
+    /**
      * Fast Auto-Grading for single or multiple students.
      */
     public function gradeSubmissions(Request $request, $id)
@@ -903,25 +921,60 @@ class ExamCorrectionController extends Controller
         $totalEssayMaxPoints = $essayQuestions->sum('score_weight') ?: 1;
 
         $results = [];
+        $skippedEmptyCount = 0;
+        $cleanedEmptyCount = 0;
 
         DB::beginTransaction();
         try {
             foreach ($request->submissions as $subData) {
                 $studentId = $subData['student_id'];
                 $answersInput = $subData['answers'] ?? [];
-                $essayScoresInput = $subData['essay_scores'] ?? [];
+                $rawEssayInput = is_array($subData['essay_scores'] ?? null) ? $subData['essay_scores'] : [];
+                $remedialScore = (isset($subData['remedial_score']) && $subData['remedial_score'] !== '' && $subData['remedial_score'] !== null)
+                    ? floatval($subData['remedial_score'])
+                    : null;
 
                 // Normalize answers if passed as quick string (e.g. "ABCDA...") or array
                 $answers = [];
                 if (is_string($answersInput)) {
                     $cleanStr = strtoupper(trim(preg_replace('/\s+/', '', $answersInput)));
                     for ($i = 0; $i < strlen($cleanStr); $i++) {
-                        $answers[(string)($i + 1)] = substr($cleanStr, $i, 1);
+                        $char = substr($cleanStr, $i, 1);
+                        if ($char !== '') {
+                            $answers[(string)($i + 1)] = $char;
+                        }
                     }
                 } elseif (is_array($answersInput)) {
                     foreach ($answersInput as $k => $v) {
-                        $answers[(string)$k] = is_string($v) ? trim($v) : $v;
+                        $cleanedVal = is_string($v) ? trim($v) : $v;
+                        if ($cleanedVal !== null && $cleanedVal !== '') {
+                            $answers[(string)$k] = $cleanedVal;
+                        }
                     }
+                }
+
+                // Keep only numeric non-empty manual scores (0 is a valid manual score)
+                $essayScoresInput = [];
+                foreach ($rawEssayInput as $k => $v) {
+                    if ($v !== null && $v !== '' && is_numeric($v)) {
+                        $essayScoresInput[(string)$k] = floatval($v);
+                    }
+                }
+
+                // Skip completely empty students so they stay "Belum Dikoreksi" (never stored as fake 0)
+                if (!$this->hasMeaningfulSubmissionInput($answers, $essayScoresInput, $remedialScore)) {
+                    $deletedRows = ExamSubmission::where('exam_package_id', $exam->id)
+                        ->where('student_id', $studentId)
+                        ->delete();
+                    if ($deletedRows > 0) {
+                        \App\Models\AstsSubjectScore::where('exam_package_id', $exam->id)
+                            ->where('student_id', $studentId)
+                            ->delete();
+                        $cleanedEmptyCount++;
+                    } else {
+                        $skippedEmptyCount++;
+                    }
+                    continue;
                 }
 
                 // Grade Objective questions (pg, pg_complex, true_false, agree_disagree, matching, short_answer)
@@ -979,10 +1032,6 @@ class ExamCorrectionController extends Controller
                     $totalScore = $pgScore;
                 }
 
-                $remedialScore = (isset($subData['remedial_score']) && $subData['remedial_score'] !== '' && $subData['remedial_score'] !== null)
-                    ? floatval($subData['remedial_score'])
-                    : null;
-
                 // Jika nilai asli ujian ($totalScore) sudah tuntas >= KKM dan lebih tinggi dari remedialScore lama, otomatis naikkan remedialScore
                 if ($totalScore >= $exam->kkm && $remedialScore !== null && $totalScore > $remedialScore) {
                     $remedialScore = $totalScore;
@@ -1012,17 +1061,31 @@ class ExamCorrectionController extends Controller
                 $results[] = $submission;
             }
 
-            // Update exam status to completed if submissions exist
-            if ($exam->status === 'draft') {
+            // Sync exam status with actual stored submissions
+            $hasStoredSubmissions = $exam->submissions()->exists();
+            if ($hasStoredSubmissions && $exam->status === 'draft') {
                 $exam->update(['status' => 'completed']);
+            } elseif (!$hasStoredSubmissions && $exam->status === 'completed') {
+                $exam->update(['status' => 'draft']);
             }
 
             DB::commit();
 
+            $message = count($results) > 0
+                ? 'Koreksi instan berhasil diproses untuk ' . count($results) . ' siswa!'
+                : 'Pembaruan data koreksi berhasil diproses!';
+            if ($cleanedEmptyCount > 0) {
+                $message .= " ({$cleanedEmptyCount} siswa tanpa jawaban dikembalikan ke Belum Dikoreksi.)";
+            } elseif ($skippedEmptyCount > 0) {
+                $message .= " ({$skippedEmptyCount} siswa yang masih kosong dilewati.)";
+            }
+
             return response()->json([
                 'status' => 'success',
-                'message' => 'Koreksi instan berhasil diproses untuk ' . count($results) . ' siswa!',
-                'data' => $results
+                'message' => $message,
+                'data' => $results,
+                'cleaned_empty_count' => $cleanedEmptyCount,
+                'skipped_empty_count' => $skippedEmptyCount,
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
