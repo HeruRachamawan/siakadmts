@@ -122,7 +122,10 @@ class ExamCorrectionController extends Controller
         $user = $request->user();
 
         $query = ExamPackage::with(['classRoom', 'subject', 'academicYear', 'teacher'])
-            ->withCount(['questions', 'submissions']);
+            ->withCount([
+                'questions',
+                'submissions as submissions_count' => fn($q) => $q->meaningful(),
+            ]);
 
         if (ExamPackage::hasSplitColumns()) {
             $query->where('package_scope', '!=', 'bank_only');
@@ -172,6 +175,7 @@ class ExamCorrectionController extends Controller
         $submissionStats = empty($examIds)
             ? collect()
             : ExamSubmission::whereIn('exam_package_id', $examIds)
+                ->meaningful()
                 ->selectRaw('exam_package_id, COUNT(*) as total_students, ROUND(AVG(total_score), 2) as avg_score, SUM(CASE WHEN is_passed = 1 THEN 1 ELSE 0 END) as passed_count')
                 ->groupBy('exam_package_id')
                 ->get()
@@ -191,6 +195,7 @@ class ExamCorrectionController extends Controller
             }
 
             $stat = $submissionStats->get($exam->id);
+            $exam->submissions_count = $stat ? (int) $stat->total_students : 0;
             $exam->avg_score = $stat ? round((float) $stat->avg_score, 2) : 0;
             $exam->passed_count = $stat ? (int) $stat->passed_count : 0;
 
@@ -582,9 +587,14 @@ class ExamCorrectionController extends Controller
         // Fetch all active students in this exam package (supports target_grade global, lokal, and regular classes)
         $students = $this->resolveExamStudents($exam);
 
-        // Fetch existing submissions
+        // Auto-prune legacy empty (0-score, zero-input) submissions so only genuine corrections stay saved
+        ExamSubmission::pruneEmptyForExam($exam);
+
+        // Fetch existing meaningful submissions
         $submissions = ExamSubmission::where('exam_package_id', $exam->id)
+            ->meaningful()
             ->get()
+            ->filter(fn($sub) => $sub->isMeaningful())
             ->keyBy('student_id');
 
         // Map students with their submission status and answers
@@ -878,24 +888,6 @@ class ExamCorrectionController extends Controller
     }
 
     /**
-     * Determine whether a submitted student payload has at least one answer, manual score, or remedial score.
-     */
-    private function hasMeaningfulSubmissionInput(array $answers, array $essayScores, $remedialScore): bool
-    {
-        foreach ($answers as $val) {
-            if ($val !== null && trim((string)$val) !== '') {
-                return true;
-            }
-        }
-        foreach ($essayScores as $val) {
-            if ($val !== null && $val !== '' && is_numeric($val)) {
-                return true;
-            }
-        }
-        return $remedialScore !== null && $remedialScore !== '' && is_numeric($remedialScore);
-    }
-
-    /**
      * Fast Auto-Grading for single or multiple students.
      */
     public function gradeSubmissions(Request $request, $id)
@@ -962,7 +954,7 @@ class ExamCorrectionController extends Controller
                 }
 
                 // Skip completely empty students so they stay "Belum Dikoreksi" (never stored as fake 0)
-                if (!$this->hasMeaningfulSubmissionInput($answers, $essayScoresInput, $remedialScore)) {
+                if (!ExamSubmission::hasMeaningfulData($answers, $essayScoresInput, $remedialScore)) {
                     $deletedRows = ExamSubmission::where('exam_package_id', $exam->id)
                         ->where('student_id', $studentId)
                         ->delete();
@@ -1061,8 +1053,8 @@ class ExamCorrectionController extends Controller
                 $results[] = $submission;
             }
 
-            // Sync exam status with actual stored submissions
-            $hasStoredSubmissions = $exam->submissions()->exists();
+            // Sync exam status with actual meaningful submissions
+            $hasStoredSubmissions = $exam->submissions()->meaningful()->exists();
             if ($hasStoredSubmissions && $exam->status === 'draft') {
                 $exam->update(['status' => 'completed']);
             } elseif (!$hasStoredSubmissions && $exam->status === 'completed') {
@@ -1156,7 +1148,10 @@ class ExamCorrectionController extends Controller
         $exam = ExamPackage::with(['questions', 'classRoom', 'subject', 'teacher'])->findOrFail($id);
         $submissions = ExamSubmission::with('student')
             ->where('exam_package_id', $exam->id)
-            ->get();
+            ->meaningful()
+            ->get()
+            ->filter(fn($sub) => $sub->isMeaningful())
+            ->values();
 
         $totalSubmissions = $submissions->count();
         if ($totalSubmissions === 0) {
@@ -1338,7 +1333,10 @@ class ExamCorrectionController extends Controller
         if ($resp = $this->rejectIfExamTypeLocked($request, $exam->exam_type)) {
             return $resp;
         }
-        $submissions = ExamSubmission::where('exam_package_id', $exam->id)->get();
+        $submissions = ExamSubmission::where('exam_package_id', $exam->id)
+            ->meaningful()
+            ->get()
+            ->filter(fn($sub) => $sub->isMeaningful());
 
         if ($submissions->isEmpty()) {
             return response()->json([
@@ -1442,7 +1440,9 @@ class ExamCorrectionController extends Controller
         }
 
         $submissions = ExamSubmission::where('exam_package_id', $exam->id)
+            ->meaningful()
             ->get()
+            ->filter(fn($sub) => $sub->isMeaningful())
             ->keyBy('student_id');
 
         $spreadsheet = new Spreadsheet();
@@ -1537,7 +1537,10 @@ class ExamCorrectionController extends Controller
         $exam->refresh();
         $exam->load('questions');
 
-        $submissions = ExamSubmission::where('exam_package_id', $exam->id)->get();
+        $submissions = ExamSubmission::where('exam_package_id', $exam->id)
+            ->meaningful()
+            ->get()
+            ->filter(fn($sub) => $sub->isMeaningful());
         if ($submissions->isEmpty()) return;
 
         $questions = $exam->questions->keyBy('question_number');
@@ -1639,7 +1642,10 @@ class ExamCorrectionController extends Controller
             $academicYearId = $activeYear?->id ?? AcademicYear::orderBy('id', 'desc')->value('id');
         }
 
-        $submissions = ExamSubmission::where('exam_package_id', $exam->id)->get();
+        $submissions = ExamSubmission::where('exam_package_id', $exam->id)
+            ->meaningful()
+            ->get()
+            ->filter(fn($sub) => $sub->isMeaningful());
 
         if ($submissions->isEmpty()) {
             return response()->json([

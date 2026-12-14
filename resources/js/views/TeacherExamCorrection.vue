@@ -1376,14 +1376,14 @@
                   </div>
                 </td>
                 <td class="px-4 py-3 text-center">
-                  <span v-if="student.has_submitted" class="font-bold text-slate-700">
+                  <span v-if="isStudentEffectivelyGraded(student)" class="font-bold text-slate-700">
                     <span class="text-emerald-600">{{ student.correct_pg_count }} B</span> /
                     <span class="text-rose-600">{{ student.wrong_pg_count }} S</span>
                   </span>
                   <span v-else class="text-slate-400 text-[11px]">-</span>
                 </td>
                 <td class="px-4 py-3 text-center">
-                  <span v-if="student.has_submitted" class="text-sm font-black font-lexend" :class="student.total_score >= activeExam.kkm ? 'text-emerald-600' : 'text-rose-600'">
+                  <span v-if="isStudentEffectivelyGraded(student)" class="text-sm font-black font-lexend" :class="student.total_score >= activeExam.kkm ? 'text-emerald-600' : 'text-rose-600'">
                     {{ student.total_score }}
                   </span>
                   <span v-else class="text-slate-400 text-[11px]">-</span>
@@ -1393,7 +1393,7 @@
                 <td class="px-4 py-3 text-center">
                   <div class="flex items-center justify-center">
                     <input
-                      v-if="student.has_submitted"
+                      v-if="isStudentEffectivelyGraded(student)"
                       v-model.number="student.remedial_score"
                       type="number"
                       min="0"
@@ -1421,7 +1421,7 @@
                     <span>Draft (Belum Simpan)</span>
                   </span>
                   <span
-                    v-else-if="student.has_submitted"
+                    v-else-if="isStudentEffectivelyGraded(student)"
                     :class="[
                       (student.remedial_score && student.remedial_score >= activeExam.kkm) ? 'bg-teal-50 text-teal-800 border-teal-300' :
                       (student.total_score >= activeExam.kkm ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200')
@@ -5032,12 +5032,16 @@ const filteredActiveStudents = computed(() => {
   return (activeStudents.value || []).filter(s => s.origin_class_name === selectedStudentRombel.value);
 });
 
+function isStudentEffectivelyGraded(student) {
+  return Boolean(student?.has_submitted && hasStudentCorrectionInput(student));
+}
+
 const studentCorrectionCounts = computed(() => {
   const list = filteredActiveStudents.value || [];
   let graded = 0;
   let ungraded = 0;
   list.forEach(s => {
-    if (s.has_submitted) graded += 1;
+    if (isStudentEffectivelyGraded(s)) graded += 1;
     else ungraded += 1;
   });
   return { total: list.length, graded, ungraded };
@@ -5054,8 +5058,9 @@ function matchesStudentSearchQuery(student, query) {
 
 const displayedGradingStudents = computed(() => {
   return (filteredActiveStudents.value || []).filter(s => {
-    if (studentCorrectionFilter.value === 'graded' && !s.has_submitted) return false;
-    if (studentCorrectionFilter.value === 'ungraded' && s.has_submitted) return false;
+    const effectivelyGraded = isStudentEffectivelyGraded(s);
+    if (studentCorrectionFilter.value === 'graded' && !effectivelyGraded) return false;
+    if (studentCorrectionFilter.value === 'ungraded' && effectivelyGraded) return false;
     return matchesStudentSearchQuery(s, studentSearchQuery.value);
   });
 });
@@ -5430,7 +5435,7 @@ function isStudentDraftDirty(student) {
 
 function getStudentCorrectionStatus(student) {
   if (isStudentDraftDirty(student)) return 'draft';
-  if (student?.has_submitted) return 'graded';
+  if (isStudentEffectivelyGraded(student)) return 'graded';
   return 'ungraded';
 }
 

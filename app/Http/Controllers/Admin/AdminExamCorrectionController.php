@@ -23,7 +23,10 @@ class AdminExamCorrectionController extends Controller
     public function index(Request $request)
     {
         $query = ExamPackage::with(['classRoom', 'subject', 'academicYear', 'teacher'])
-            ->withCount(['questions', 'submissions']);
+            ->withCount([
+                'questions',
+                'submissions as submissions_count' => fn($q) => $q->meaningful(),
+            ]);
 
         if (ExamPackage::hasSplitColumns()) {
             $query->where('package_scope', '!=', 'bank_only');
@@ -84,6 +87,7 @@ class AdminExamCorrectionController extends Controller
 
         $examIds = $collection->pluck('id')->all();
         $submissionStats = ExamSubmission::whereIn('exam_package_id', $examIds)
+            ->meaningful()
             ->selectRaw('exam_package_id, COUNT(*) as total_students, ROUND(AVG(total_score), 2) as avg_score, SUM(CASE WHEN is_passed = 1 THEN 1 ELSE 0 END) as passed_count, SUM(CASE WHEN is_passed = 0 THEN 1 ELSE 0 END) as remedial_count')
             ->groupBy('exam_package_id')
             ->get()
@@ -98,6 +102,7 @@ class AdminExamCorrectionController extends Controller
             $exam->passed_count = $stat ? (int) $stat->passed_count : 0;
             $exam->remedial_count = $stat ? (int) $stat->remedial_count : 0;
             $exam->total_students = $stat ? (int) $stat->total_students : 0;
+            $exam->submissions_count = $exam->total_students;
 
             if (!empty($exam->target_grade)) {
                 $grade = (string) $exam->target_grade;
@@ -134,9 +139,9 @@ class AdminExamCorrectionController extends Controller
     public function summary(Request $request)
     {
         $totalExams = ExamPackage::count();
-        $totalSubmissions = ExamSubmission::count();
-        $avgScore = $totalSubmissions > 0 ? round(ExamSubmission::avg('total_score'), 2) : 0;
-        $passedCount = ExamSubmission::where('is_passed', true)->count();
+        $totalSubmissions = ExamSubmission::meaningful()->count();
+        $avgScore = $totalSubmissions > 0 ? round(ExamSubmission::meaningful()->avg('total_score'), 2) : 0;
+        $passedCount = ExamSubmission::meaningful()->where('is_passed', true)->count();
         $passRate = $totalSubmissions > 0 ? round(($passedCount / $totalSubmissions) * 100, 1) : 0;
 
         // Breakdown by Exam Type
@@ -188,7 +193,7 @@ class AdminExamCorrectionController extends Controller
     public function exportAll(Request $request)
     {
         $exams = ExamPackage::with(['classRoom', 'subject', 'teacher', 'academicYear'])
-            ->withCount('submissions')
+            ->withCount(['submissions as submissions_count' => fn($q) => $q->meaningful()])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -214,7 +219,10 @@ class AdminExamCorrectionController extends Controller
         $rowNum = 2;
         $no = 1;
         foreach ($exams as $exam) {
-            $subs = ExamSubmission::where('exam_package_id', $exam->id)->get();
+            $subs = ExamSubmission::where('exam_package_id', $exam->id)
+                ->meaningful()
+                ->get()
+                ->filter(fn($sub) => $sub->isMeaningful());
             $avg = $subs->count() > 0 ? round($subs->avg('total_score'), 2) : 0;
             $passed = $subs->where('is_passed', true)->count();
             $remedial = $subs->count() - $passed;

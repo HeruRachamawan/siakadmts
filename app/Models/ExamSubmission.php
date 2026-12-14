@@ -44,4 +44,83 @@ class ExamSubmission extends Model
     {
         return $this->belongsTo(Student::class);
     }
+
+    /**
+     * Determine whether an answer/score payload holds at least one real teacher/student input.
+     */
+    public static function hasMeaningfulData($answers, $essayScores, $remedialScore): bool
+    {
+        if (is_array($answers)) {
+            foreach ($answers as $val) {
+                if ($val !== null && trim((string) $val) !== '') {
+                    return true;
+                }
+            }
+        }
+        if (is_array($essayScores)) {
+            foreach ($essayScores as $val) {
+                if ($val !== null && $val !== '' && is_numeric($val)) {
+                    return true;
+                }
+            }
+        }
+
+        return $remedialScore !== null && $remedialScore !== '' && is_numeric($remedialScore);
+    }
+
+    public function isMeaningful(): bool
+    {
+        return static::hasMeaningfulData($this->student_answers, $this->essay_scores, $this->remedial_score);
+    }
+
+    /**
+     * Filter query to submissions containing actual answers, manual scores, or remedial scores.
+     */
+    public function scopeMeaningful($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNotNull('remedial_score')
+                ->orWhere(function ($ansQ) {
+                    $ansQ->whereNotNull('student_answers')
+                        ->whereRaw("TRIM(CAST(student_answers AS CHAR)) NOT IN ('', '[]', '{}', 'null')");
+                })
+                ->orWhere(function ($essayQ) {
+                    $essayQ->whereNotNull('essay_scores')
+                        ->whereRaw("TRIM(CAST(essay_scores AS CHAR)) NOT IN ('', '[]', '{}', 'null')");
+                });
+        });
+    }
+
+    /**
+     * Remove legacy empty (0-score, zero-input) submissions for an exam package and sync status.
+     */
+    public static function pruneEmptyForExam(ExamPackage $exam): int
+    {
+        $all = static::where('exam_package_id', $exam->id)->get();
+        if ($all->isEmpty()) {
+            return 0;
+        }
+
+        $emptySubs = $all->reject(fn (self $sub) => $sub->isMeaningful());
+        if ($emptySubs->isEmpty()) {
+            return 0;
+        }
+
+        $emptyIds = $emptySubs->pluck('id')->all();
+        $emptyStudentIds = $emptySubs->pluck('student_id')->all();
+
+        static::whereIn('id', $emptyIds)->delete();
+        if (!empty($emptyStudentIds)) {
+            AstsSubjectScore::where('exam_package_id', $exam->id)
+                ->whereIn('student_id', $emptyStudentIds)
+                ->delete();
+        }
+
+        $hasRemaining = $all->count() > $emptySubs->count();
+        if (!$hasRemaining && $exam->status === 'completed') {
+            $exam->update(['status' => 'draft']);
+        }
+
+        return count($emptyIds);
+    }
 }
