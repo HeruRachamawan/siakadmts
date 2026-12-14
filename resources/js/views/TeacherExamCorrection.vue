@@ -1143,30 +1143,95 @@
           </div>
         </div>
 
-        <!-- Rombel Switcher (Untuk Paket Global / Multi-Rombel seperti 9A & 9B) -->
-        <div v-if="studentRombelTabs.length > 2" class="flex items-center justify-between gap-3 flex-wrap p-3 bg-slate-50/90 rounded-2xl border border-slate-200/80">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-[11px] font-black text-slate-600 uppercase tracking-wider mr-1">🏫 Pilih Rombel:</span>
-            <button
-              v-for="rtab in studentRombelTabs"
-              :key="'grading-rombel-' + rtab.key"
-              type="button"
-              @click="selectedStudentRombel = rtab.key"
-              class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-              :class="selectedStudentRombel === rtab.key ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'"
-            >
-              <span>{{ rtab.label }}</span>
-              <span
-                class="px-1.5 py-0.2 rounded-full text-[10px] font-black"
-                :class="selectedStudentRombel === rtab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+        <!-- Rombel Switcher, Pencarian Siswa & Filter Status Koreksi -->
+        <div class="flex flex-col gap-3 p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/80">
+          <div v-if="studentRombelTabs.length > 2" class="flex items-center justify-between gap-3 flex-wrap pb-2.5 border-b border-slate-200/70">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-black text-slate-600 uppercase tracking-wider mr-1">🏫 Pilih Rombel:</span>
+              <button
+                v-for="rtab in studentRombelTabs"
+                :key="'grading-rombel-' + rtab.key"
+                type="button"
+                @click="selectedStudentRombel = rtab.key"
+                class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                :class="selectedStudentRombel === rtab.key ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'"
               >
-                {{ rtab.count }}
-              </span>
-            </button>
+                <span>{{ rtab.label }}</span>
+                <span
+                  class="px-1.5 py-0.2 rounded-full text-[10px] font-black"
+                  :class="selectedStudentRombel === rtab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+                >
+                  {{ rtab.count }}
+                </span>
+              </button>
+            </div>
           </div>
-          <span class="text-[11px] font-medium text-slate-500">
-            Menampilkan <strong>{{ filteredActiveStudents.length }}</strong> dari {{ activeStudents.length }} siswa
-          </span>
+
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <!-- Kotak Pencarian Siswa + Filter Status Koreksi -->
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 flex-wrap">
+              <div class="relative w-full sm:w-64 md:w-72">
+                <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  v-model="studentSearchQuery"
+                  type="text"
+                  placeholder="Cari nama atau NISN siswa..."
+                  class="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400 transition-all shadow-2xs"
+                />
+                <button
+                  v-if="studentSearchQuery"
+                  type="button"
+                  @click="studentSearchQuery = ''"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  title="Bersihkan pencarian"
+                >
+                  <X class="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  @click="studentCorrectionFilter = 'all'"
+                  class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer border shadow-2xs flex items-center gap-1.5"
+                  :class="studentCorrectionFilter === 'all' ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'"
+                >
+                  <span>Semua</span>
+                  <span class="px-1.5 py-0.2 rounded-full text-[10px] font-black" :class="studentCorrectionFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'">
+                    {{ studentCorrectionCounts.total }}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  @click="studentCorrectionFilter = 'ungraded'"
+                  class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer border shadow-2xs flex items-center gap-1.5"
+                  :class="studentCorrectionFilter === 'ungraded' ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'"
+                >
+                  <span class="w-2 h-2 rounded-full" :class="studentCorrectionFilter === 'ungraded' ? 'bg-white animate-pulse' : 'bg-rose-500 animate-pulse'"></span>
+                  <span>Belum Dikoreksi</span>
+                  <span class="px-1.5 py-0.2 rounded-full text-[10px] font-black" :class="studentCorrectionFilter === 'ungraded' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'">
+                    {{ studentCorrectionCounts.ungraded }}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  @click="studentCorrectionFilter = 'graded'"
+                  class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer border shadow-2xs flex items-center gap-1.5"
+                  :class="studentCorrectionFilter === 'graded' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'"
+                >
+                  <span class="w-2 h-2 rounded-full" :class="studentCorrectionFilter === 'graded' ? 'bg-white' : 'bg-emerald-500'"></span>
+                  <span>Sudah Dikoreksi</span>
+                  <span class="px-1.5 py-0.2 rounded-full text-[10px] font-black" :class="studentCorrectionFilter === 'graded' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700'">
+                    {{ studentCorrectionCounts.graded }}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <span class="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+              Menampilkan <strong>{{ displayedGradingStudents.length }}</strong> dari {{ filteredActiveStudents.length }} siswa
+            </span>
+          </div>
         </div>
 
         <!-- Student Answer Rows -->
@@ -1190,13 +1255,25 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              <tr v-for="(student, idx) in filteredActiveStudents" :key="student.id" class="hover:bg-slate-50/70 transition-colors">
+              <tr
+                v-for="(student, idx) in displayedGradingStudents"
+                :key="student.id"
+                class="transition-all duration-300"
+                :class="getStudentRowClass(student)"
+              >
                 <td class="px-4 py-3 text-center font-bold text-slate-400">{{ idx + 1 }}</td>
                 <td class="px-4 py-3">
                   <div class="flex items-center gap-2">
                     <span class="font-bold text-slate-800 font-lexend">{{ student.name }}</span>
                     <span v-if="isMultiRombelExam && student.origin_class_name && student.origin_class_name !== '-'" class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-teal-50 text-teal-700 border border-teal-200" :title="'Rombel Asal: ' + student.origin_class_name">
                       {{ student.origin_class_name }}
+                    </span>
+                    <span
+                      v-if="recentlySavedStudentIds.includes(student.id)"
+                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-black animate-pop-in shadow-2xs"
+                    >
+                      <Check class="w-2.5 h-2.5" />
+                      Tersimpan
                     </span>
                   </div>
                   <div class="text-[10px] text-slate-400 font-mono">NISN: {{ student.nisn || '-' }} • {{ student.gender === 'L' ? 'Laki-laki' : 'Perempuan' }}</div>
@@ -1323,7 +1400,15 @@
                 <!-- Status Column -->
                 <td class="px-4 py-3 text-center">
                   <span
-                    v-if="student.has_submitted"
+                    v-if="getStudentCorrectionStatus(student) === 'draft'"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border bg-amber-50 text-amber-800 border-amber-300 shadow-2xs animate-pop-in"
+                    title="Ada perubahan jawaban/nilai yang belum disimpan ke database"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                    <span>Draft (Belum Simpan)</span>
+                  </span>
+                  <span
+                    v-else-if="student.has_submitted"
                     :class="[
                       (student.remedial_score && student.remedial_score >= activeExam.kkm) ? 'bg-teal-50 text-teal-800 border-teal-300' :
                       (student.total_score >= activeExam.kkm ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200')
@@ -1332,7 +1417,29 @@
                   >
                     {{ (student.remedial_score && student.remedial_score >= activeExam.kkm) ? '🟢 TUNTAS (REMEDIAL)' : (student.total_score >= activeExam.kkm ? '🟢 TUNTAS' : '🔴 REMEDIAL') }}
                   </span>
-                  <span v-else class="text-slate-400 text-[10px] font-bold">BELUM INPUT</span>
+                  <span
+                    v-else
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border bg-rose-50 text-rose-700 border-rose-200 shadow-2xs"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+                    <span>Belum Dikoreksi</span>
+                  </span>
+                </td>
+              </tr>
+              <tr v-if="displayedGradingStudents.length === 0">
+                <td :colspan="manualScoredQuestionsCount > 0 ? 8 : 7" class="px-4 py-10 text-center">
+                  <div class="flex flex-col items-center justify-center gap-2 text-slate-400">
+                    <Search class="w-7 h-7 text-slate-300" />
+                    <p class="text-xs font-bold text-slate-600">Tidak ada siswa yang sesuai dengan pencarian atau filter status.</p>
+                    <button
+                      v-if="studentSearchQuery || studentCorrectionFilter !== 'all'"
+                      type="button"
+                      @click="studentSearchQuery = ''; studentCorrectionFilter = 'all'"
+                      class="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-bold border border-teal-200 cursor-pointer transition-colors"
+                    >
+                      Reset Pencarian &amp; Filter
+                    </button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -1549,9 +1656,9 @@
           </div>
         </div>
 
-        <!-- Rombel Switcher (Untuk Paket Global / Multi-Rombel seperti 9A & 9B) -->
-        <div v-if="studentRombelTabs.length > 2" class="flex items-center justify-between gap-3 flex-wrap p-3 bg-slate-50/90 rounded-2xl border border-slate-200/80">
-          <div class="flex items-center gap-2 flex-wrap">
+        <!-- Rombel Switcher & Pencarian Siswa (Tab Olah Nilai Jadi) -->
+        <div class="flex flex-col gap-3 p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/80">
+          <div v-if="studentRombelTabs.length > 2" class="flex items-center gap-2 flex-wrap pb-2.5 border-b border-slate-200/70">
             <span class="text-[11px] font-black text-slate-600 uppercase tracking-wider mr-1">🏫 Pilih Rombel:</span>
             <button
               v-for="rtab in studentRombelTabs"
@@ -1570,9 +1677,29 @@
               </span>
             </button>
           </div>
-          <span class="text-[11px] font-medium text-slate-500">
-            Menampilkan <strong>{{ filteredActiveStudents.length }}</strong> dari {{ activeStudents.length }} siswa
-          </span>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="relative w-full sm:w-72">
+              <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                v-model="studentSearchQuery"
+                type="text"
+                placeholder="Cari nama atau NISN siswa..."
+                class="w-full pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400 transition-all shadow-2xs"
+              />
+              <button
+                v-if="studentSearchQuery"
+                type="button"
+                @click="studentSearchQuery = ''"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                title="Bersihkan pencarian"
+              >
+                <X class="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <span class="text-[11px] font-medium text-slate-500">
+              Menampilkan <strong>{{ displayedAdjustedStudents.length }}</strong> dari {{ filteredActiveStudents.length }} siswa
+            </span>
+          </div>
         </div>
 
         <!-- TABEL RINCIAN NILAI JADI PER SISWA -->
@@ -1594,7 +1721,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              <tr v-for="(student, idx) in filteredActiveStudents" :key="student.id" class="hover:bg-amber-50/20 transition-colors">
+              <tr v-for="(student, idx) in displayedAdjustedStudents" :key="student.id" class="hover:bg-amber-50/20 transition-colors">
                 <td class="px-4 py-3 text-center font-bold text-slate-400">{{ idx + 1 }}</td>
                 <td class="px-4 py-3">
                   <div class="flex items-center gap-2">
@@ -1697,6 +1824,11 @@
                       Asli
                     </button>
                   </div>
+                </td>
+              </tr>
+              <tr v-if="displayedAdjustedStudents.length === 0">
+                <td colspan="8" class="px-4 py-10 text-center text-xs font-bold text-slate-500">
+                  Tidak ada siswa yang sesuai dengan pencarian "{{ studentSearchQuery }}".
                 </td>
               </tr>
             </tbody>
@@ -2668,7 +2800,7 @@
                 </span>
               </div>
               <p class="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
-                Siswa ke-{{ selectedStudentIndex + 1 }} dari {{ filteredActiveStudents.length }} siswa • {{ printClassDisplay }}
+                Siswa ke-{{ selectedStudentIndex + 1 }} dari {{ displayedGradingStudents.length }} siswa • {{ printClassDisplay }}
                 <span v-if="isMultiRombelExam && selectedStudent.origin_class_name && selectedStudent.origin_class_name !== '-'" class="text-teal-600 font-bold"> (Asal: {{ selectedStudent.origin_class_name }})</span>
               </p>
             </div>
@@ -2688,7 +2820,7 @@
             <button
               type="button"
               @click="nextStudent"
-              :disabled="selectedStudentIndex >= filteredActiveStudents.length - 1"
+              :disabled="selectedStudentIndex >= displayedGradingStudents.length - 1"
               class="px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-95 text-slate-700 text-xs font-bold transition-all disabled:opacity-30 cursor-pointer flex items-center gap-1 shadow-2xs"
             >
               <span>Berikutnya</span>
@@ -2706,14 +2838,63 @@
 
         <!-- Modal Content: Scrollable Grid of Questions -->
         <div class="p-6 overflow-y-auto space-y-4 flex-1">
+          <!-- Progres Pengisian Butir Soal Siswa -->
+          <div class="p-3.5 rounded-2xl border transition-all duration-300" :class="selectedStudentQuestionProgress.isComplete ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200'">
+            <div class="flex items-center justify-between gap-2 text-xs mb-2">
+              <div class="flex items-center gap-2 font-bold" :class="selectedStudentQuestionProgress.isComplete ? 'text-emerald-800' : 'text-slate-700'">
+                <span>Progres Pengisian Soal:</span>
+                <span class="px-2 py-0.5 rounded-lg text-[11px] font-black" :class="selectedStudentQuestionProgress.isComplete ? 'bg-emerald-600 text-white' : 'bg-white text-slate-800 border border-slate-200'">
+                  {{ selectedStudentQuestionProgress.answered }} / {{ selectedStudentQuestionProgress.total }} Butir ({{ selectedStudentQuestionProgress.percent }}%)
+                </span>
+              </div>
+              <span
+                v-if="selectedStudentQuestionProgress.isComplete"
+                class="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 animate-pop-in"
+              >
+                <Check class="w-3.5 h-3.5" />
+                Semua butir terisi!
+              </span>
+              <span v-else class="text-[11px] font-bold text-rose-600">
+                Masih ada {{ selectedStudentQuestionProgress.remaining }} butir belum diisi
+              </span>
+            </div>
+            <div class="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden">
+              <div
+                class="h-full rounded-full transition-all duration-300 ease-out"
+                :class="selectedStudentQuestionProgress.isComplete ? 'bg-gradient-to-r from-emerald-500 to-teal-500' : (selectedStudentQuestionProgress.answered > 0 ? 'bg-gradient-to-r from-amber-400 to-teal-500' : 'bg-rose-400')"
+                :style="{ width: selectedStudentQuestionProgress.percent + '%' }"
+              ></div>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
             <div
               v-for="q in activeQuestions"
               :key="q.id || q.question_number"
-              class="p-3.5 rounded-2xl border transition-all space-y-2 bg-slate-50/70 border-slate-200"
+              class="p-3.5 rounded-2xl border transition-all duration-300 space-y-2"
+              :class="isQuestionAnsweredForStudent(selectedStudent, q)
+                ? 'bg-emerald-50/55 border-emerald-300 shadow-2xs ring-1 ring-emerald-200/60'
+                : 'bg-rose-50/30 border-rose-200/90 hover:border-rose-300'"
             >
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-black font-lexend text-slate-800">No. {{ q.question_number }}</span>
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-black font-lexend text-slate-800">No. {{ q.question_number }}</span>
+                  <span
+                    v-if="isQuestionAnsweredForStudent(selectedStudent, q)"
+                    class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9px] font-extrabold animate-pop-in"
+                    title="Sudah diisi"
+                  >
+                    <Check class="w-2.5 h-2.5" />
+                    <span>Terisi</span>
+                  </span>
+                  <span
+                    v-else
+                    class="px-1.5 py-0.5 rounded-full bg-rose-100/80 text-rose-600 text-[9px] font-bold"
+                    title="Belum diisi"
+                  >
+                    Belum
+                  </span>
+                </div>
                 <span class="text-[9px] px-2 py-0.5 rounded-full font-extrabold uppercase border bg-white text-slate-600">
                   {{ questionTypeLabel(q.question_type) }}
                 </span>
@@ -4792,6 +4973,20 @@ const activeTab = ref('keys');
 const activeQuestions = ref([]);
 const activeStudents = ref([]);
 const selectedStudentRombel = ref('all');
+const studentSearchQuery = ref('');
+const studentCorrectionFilter = ref('all'); // 'all' | 'ungraded' | 'graded'
+const recentlySavedStudentIds = ref([]);
+let savedHighlightTimer = null;
+
+function markStudentsRecentlySaved(ids) {
+  const cleanIds = Array.isArray(ids) ? ids.filter(Boolean) : [];
+  if (!cleanIds.length) return;
+  recentlySavedStudentIds.value = [...new Set(cleanIds)];
+  if (savedHighlightTimer) clearTimeout(savedHighlightTimer);
+  savedHighlightTimer = setTimeout(() => {
+    recentlySavedStudentIds.value = [];
+  }, 2200);
+}
 
 const studentRombelTabs = computed(() => {
   const list = activeStudents.value || [];
@@ -4822,6 +5017,38 @@ const filteredActiveStudents = computed(() => {
     return activeStudents.value;
   }
   return (activeStudents.value || []).filter(s => s.origin_class_name === selectedStudentRombel.value);
+});
+
+const studentCorrectionCounts = computed(() => {
+  const list = filteredActiveStudents.value || [];
+  let graded = 0;
+  let ungraded = 0;
+  list.forEach(s => {
+    if (s.has_submitted) graded += 1;
+    else ungraded += 1;
+  });
+  return { total: list.length, graded, ungraded };
+});
+
+function matchesStudentSearchQuery(student, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  const name = String(student?.name || '').toLowerCase();
+  const nisn = String(student?.nisn || '').toLowerCase();
+  const cls = String(student?.origin_class_name || '').toLowerCase();
+  return name.includes(q) || nisn.includes(q) || cls.includes(q);
+}
+
+const displayedGradingStudents = computed(() => {
+  return (filteredActiveStudents.value || []).filter(s => {
+    if (studentCorrectionFilter.value === 'graded' && !s.has_submitted) return false;
+    if (studentCorrectionFilter.value === 'ungraded' && s.has_submitted) return false;
+    return matchesStudentSearchQuery(s, studentSearchQuery.value);
+  });
+});
+
+const displayedAdjustedStudents = computed(() => {
+  return (filteredActiveStudents.value || []).filter(s => matchesStudentSearchQuery(s, studentSearchQuery.value));
 });
 
 const printClassDisplay = computed(() => {
@@ -5140,6 +5367,15 @@ const studentInitialSnapshot = ref('');
 const savingSingleStudent = ref(false);
 const initialStudentsSnapshot = ref('');
 
+function serializeSingleStudentDraft(s) {
+  return JSON.stringify({
+    ans: s?.student_answers ? { ...s.student_answers } : {},
+    str: s?.answer_string || '',
+    essay: s?.essay_scores ? { ...s.essay_scores } : {},
+    rem: s?.remedial_score
+  });
+}
+
 function getStudentsDataSnapshot() {
   if (!activeStudents.value || !activeStudents.value.length) return '';
   return JSON.stringify(activeStudents.value.map(s => ({
@@ -5150,6 +5386,91 @@ function getStudentsDataSnapshot() {
     rem: s.remedial_score
   })));
 }
+
+const initialStudentSnapshotById = computed(() => {
+  const map = new Map();
+  if (!initialStudentsSnapshot.value) return map;
+  try {
+    const arr = JSON.parse(initialStudentsSnapshot.value);
+    if (Array.isArray(arr)) {
+      arr.forEach(item => {
+        map.set(item.id, JSON.stringify({
+          ans: item.ans || {},
+          str: item.str || '',
+          essay: item.essay || {},
+          rem: item.rem
+        }));
+      });
+    }
+  } catch {
+    // ignore malformed snapshot
+  }
+  return map;
+});
+
+function isStudentDraftDirty(student) {
+  if (!student || !initialStudentsSnapshot.value) return false;
+  const baseline = initialStudentSnapshotById.value.get(student.id);
+  if (!baseline) return false;
+  return serializeSingleStudentDraft(student) !== baseline;
+}
+
+function getStudentCorrectionStatus(student) {
+  if (isStudentDraftDirty(student)) return 'draft';
+  if (student?.has_submitted) return 'graded';
+  return 'ungraded';
+}
+
+function getStudentRowClass(student) {
+  if (recentlySavedStudentIds.value.includes(student?.id)) {
+    return 'bg-emerald-100/80 ring-1 ring-inset ring-emerald-400 border-l-4 border-l-emerald-500 animate-flash-saved';
+  }
+  const st = getStudentCorrectionStatus(student);
+  if (st === 'draft') {
+    return 'bg-amber-50/55 hover:bg-amber-50/90 border-l-4 border-l-amber-400';
+  }
+  if (st === 'graded') {
+    return 'bg-emerald-50/15 hover:bg-emerald-50/45 border-l-4 border-l-emerald-500';
+  }
+  return 'bg-rose-50/25 hover:bg-rose-50/50 border-l-4 border-l-rose-400';
+}
+
+function isQuestionAnsweredForStudent(student, q) {
+  if (!student || !q) return false;
+  const qNum = String(q.question_number);
+  const type = q.question_type;
+  if (type === 'short_answer' || type === 'essay') {
+    const score = student.essay_scores?.[qNum];
+    return score !== undefined && score !== null && score !== '' && !Number.isNaN(Number(score));
+  }
+  if (type === 'matching') {
+    const score = student.essay_scores?.[qNum];
+    const hasScore = score !== undefined && score !== null && score !== '' && !Number.isNaN(Number(score));
+    const ans = String(student.student_answers?.[qNum] || '').trim();
+    return hasScore || ans !== '';
+  }
+  return String(student.student_answers?.[qNum] || '').trim() !== '';
+}
+
+const selectedStudentQuestionProgress = computed(() => {
+  const qs = activeQuestions.value || [];
+  const total = qs.length;
+  if (!selectedStudent.value || total === 0) {
+    return { answered: 0, remaining: total, total, percent: 0, isComplete: false };
+  }
+  let answered = 0;
+  qs.forEach(q => {
+    if (isQuestionAnsweredForStudent(selectedStudent.value, q)) answered += 1;
+  });
+  const percent = Math.round((answered / total) * 100);
+  return {
+    answered,
+    remaining: Math.max(0, total - answered),
+    total,
+    percent,
+    isComplete: answered >= total
+  };
+});
 
 const hasUnsavedTableChanges = computed(() => {
   if (!activeStudents.value.length || !initialStudentsSnapshot.value) return false;
@@ -5171,8 +5492,9 @@ const isCurrentStudentDirty = computed(() => {
 });
 
 function openStudentModal(student, idx) {
+  const listIdx = displayedGradingStudents.value.findIndex(s => s.id === student.id);
   selectedStudent.value = student;
-  selectedStudentIndex.value = idx;
+  selectedStudentIndex.value = listIdx !== -1 ? listIdx : idx;
   if (!student.student_answers) {
     student.student_answers = {};
   }
@@ -5210,7 +5532,7 @@ function prevStudent() {
   if (selectedStudentIndex.value > 0) {
     if (selectedStudent.value) syncStudentAnswerString(selectedStudent.value);
     selectedStudentIndex.value--;
-    selectedStudent.value = filteredActiveStudents.value[selectedStudentIndex.value];
+    selectedStudent.value = displayedGradingStudents.value[selectedStudentIndex.value];
     if (!selectedStudent.value.student_answers) selectedStudent.value.student_answers = {};
     if (!selectedStudent.value.essay_scores) selectedStudent.value.essay_scores = {};
     studentInitialSnapshot.value = takeStudentSnapshot(selectedStudent.value);
@@ -5218,10 +5540,10 @@ function prevStudent() {
 }
 
 function nextStudent() {
-  if (selectedStudentIndex.value < filteredActiveStudents.value.length - 1) {
+  if (selectedStudentIndex.value < displayedGradingStudents.value.length - 1) {
     if (selectedStudent.value) syncStudentAnswerString(selectedStudent.value);
     selectedStudentIndex.value++;
-    selectedStudent.value = filteredActiveStudents.value[selectedStudentIndex.value];
+    selectedStudent.value = displayedGradingStudents.value[selectedStudentIndex.value];
     if (!selectedStudent.value.student_answers) selectedStudent.value.student_answers = {};
     if (!selectedStudent.value.essay_scores) selectedStudent.value.essay_scores = {};
     studentInitialSnapshot.value = takeStudentSnapshot(selectedStudent.value);
@@ -5232,6 +5554,9 @@ async function saveCurrentStudentCorrection(andNext = false) {
   if (!selectedStudent.value || !activeExam.value) return;
 
   const s = selectedStudent.value;
+  const nextCandidate = andNext
+    ? displayedGradingStudents.value[selectedStudentIndex.value + 1] || null
+    : null;
   syncStudentAnswerString(s);
   savingSingleStudent.value = true;
 
@@ -5250,8 +5575,11 @@ async function saveCurrentStudentCorrection(andNext = false) {
 
     toast.success(`Nilai ${s.name} berhasil disimpan & dihitung!`);
 
-    if (res?.data?.data && Array.isArray(res.data.data)) {
-      const updatedSub = res.data.data.find(r => r.student_id === s.id);
+    const updatedRows = Array.isArray(res?.data)
+      ? res.data
+      : (Array.isArray(res?.data?.data) ? res.data.data : []);
+    if (updatedRows.length > 0) {
+      const updatedSub = updatedRows.find(r => Number(r.student_id) === Number(s.id));
       if (updatedSub) {
         s.correct_pg_count = updatedSub.correct_pg_count;
         s.wrong_pg_count = updatedSub.wrong_pg_count;
@@ -5262,16 +5590,26 @@ async function saveCurrentStudentCorrection(andNext = false) {
         s.is_passed = updatedSub.is_passed;
         s.has_submitted = true;
       }
+    } else {
+      s.has_submitted = true;
     }
 
+    markStudentsRecentlySaved([s.id]);
     studentInitialSnapshot.value = takeStudentSnapshot(s);
     initialStudentsSnapshot.value = getStudentsDataSnapshot();
 
     if (andNext) {
-      if (selectedStudentIndex.value < filteredActiveStudents.value.length - 1) {
-        nextStudent();
+      const nextIdx = nextCandidate
+        ? displayedGradingStudents.value.findIndex(item => item.id === nextCandidate.id)
+        : -1;
+      if (nextIdx !== -1) {
+        selectedStudentIndex.value = nextIdx;
+        selectedStudent.value = displayedGradingStudents.value[nextIdx];
+        if (!selectedStudent.value.student_answers) selectedStudent.value.student_answers = {};
+        if (!selectedStudent.value.essay_scores) selectedStudent.value.essay_scores = {};
+        studentInitialSnapshot.value = takeStudentSnapshot(selectedStudent.value);
       } else {
-        toast.info('Semua siswa pada kelas ini telah selesai dikoreksi.');
+        toast.info('Semua siswa pada daftar ini telah selesai dikoreksi.');
         showStudentModal.value = false;
         selectedStudent.value = null;
         selectedStudentIndex.value = -1;
@@ -5577,6 +5915,27 @@ async function resetStudentCorrection(student) {
   student.total_score = null;
   student.remedial_score = null;
   student.is_passed = false;
+
+  if (selectedStudent.value?.id === student.id) {
+    studentInitialSnapshot.value = takeStudentSnapshot(student);
+  }
+  if (hasSavedSubmission && initialStudentsSnapshot.value) {
+    try {
+      const parsed = JSON.parse(initialStudentsSnapshot.value);
+      if (Array.isArray(parsed)) {
+        const nextSnap = parsed.map(item => item.id === student.id ? {
+          id: student.id,
+          ans: {},
+          str: '',
+          essay: {},
+          rem: null
+        } : item);
+        initialStudentsSnapshot.value = JSON.stringify(nextSnap);
+      }
+    } catch {
+      // ignore
+    }
+  }
 }
 
 async function resetAllCorrections() {
@@ -6173,6 +6532,8 @@ async function openExamDetail(id) {
   }
   loading.value = true;
   selectedStudentRombel.value = 'all';
+  studentSearchQuery.value = '';
+  studentCorrectionFilter.value = 'all';
   try {
     const res = await api.get(`/teacher/exam-corrections/${id}`);
     const data = res?.data || res || {};
@@ -6284,6 +6645,10 @@ async function saveAnswerKeys() {
 }
 
 async function submitAllGrades() {
+  const dirtyIds = activeStudents.value
+    .filter(s => isStudentDraftDirty(s))
+    .map(s => s.id);
+
   gradingProcessing.value = true;
   try {
     const submissionsPayload = activeStudents.value.map(s => {
@@ -6303,6 +6668,11 @@ async function submitAllGrades() {
     toast.success('Koreksi instan berhasil diproses!');
     await openExamDetail(activeExam.value.id);
     activeTab.value = 'grading';
+    markStudentsRecentlySaved(
+      dirtyIds.length > 0
+        ? dirtyIds
+        : activeStudents.value.filter(s => s.has_submitted).map(s => s.id)
+    );
   } catch (err) {
     toast.error(err.response?.data?.message || 'Gagal memproses koreksi.');
   } finally {
@@ -7835,3 +8205,36 @@ async function exportToWord() {
   }
 }
 </script>
+
+<style scoped>
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes flashSaved {
+  0% {
+    background-color: rgba(16, 185, 129, 0.28);
+  }
+  100% {
+    background-color: rgba(209, 250, 229, 0.75);
+  }
+}
+
+.animate-pop-in {
+  animation: popIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-flash-saved {
+  animation: flashSaved 0.6s ease-out both;
+}
+</style>
