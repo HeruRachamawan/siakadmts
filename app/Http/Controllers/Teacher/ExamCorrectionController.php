@@ -131,7 +131,7 @@ class ExamCorrectionController extends Controller
             $query->where('package_scope', '!=', 'bank_only');
         }
 
-        if ($teacher && $user->role !== 'admin' && $user->role !== 'super_admin') {
+        if ($teacher && !Teacher::isPrivilegedRequest($request)) {
             $query->where('teacher_id', $teacher->id);
         }
 

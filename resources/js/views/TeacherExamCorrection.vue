@@ -610,13 +610,16 @@
           <button
             @click="closeExamDetail"
             class="p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer flex-shrink-0 mt-0.5 sm:mt-0"
-            title="Kembali ke Daftar Ujian"
+            :title="isFromKurikulumMonitoring ? 'Kembali ke Monitoring Koreksi Kurikulum' : 'Kembali ke Daftar Ujian'"
           >
             <ArrowLeft class="w-4 h-4" />
           </button>
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h2 class="text-base sm:text-lg font-black text-slate-800 font-lexend truncate">{{ activeExam.title }}</h2>
+              <span v-if="isKurikulumQuickMode" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-indigo-600 text-white shadow-2xs flex-shrink-0">
+                Mode Kurikulum
+              </span>
               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-teal-50 text-teal-700 border border-teal-100 flex-shrink-0">
                 {{ examTypeLabel(activeExam.exam_type) }}
               </span>
@@ -625,7 +628,7 @@
               </span>
             </div>
             <p class="text-xs text-slate-400 font-medium leading-relaxed mt-0.5">
-              Mapel: <strong>{{ activeExam.subject?.name }}</strong> &bull; <strong>{{ getExamClassDisplay(activeExam) }}</strong> &bull; KKM: <strong>{{ activeExam.kkm }}</strong> &bull; {{ activeExam.total_questions }} Soal (PG {{ activeExam.pg_weight }}% | Essay {{ activeExam.essay_weight }}%)
+              <span v-if="activeExam.teacher">Guru: <strong>{{ activeExam.teacher?.full_name || activeExam.teacher?.name }}</strong> &bull; </span>Mapel: <strong>{{ activeExam.subject?.name }}</strong> &bull; <strong>{{ getExamClassDisplay(activeExam) }}</strong> &bull; KKM: <strong>{{ activeExam.kkm }}</strong> &bull; {{ activeExam.total_questions }} Soal (PG {{ activeExam.pg_weight }}% | Essay {{ activeExam.essay_weight }}%)
             </p>
           </div>
         </div>
@@ -1070,7 +1073,7 @@
             </label>
           </div>
           <span
-            v-if="isExamTypeLocked(activeExam?.exam_type)"
+            v-if="isExamTypeLocked(activeExam?.exam_type) && !isKurikulumQuickMode"
             class="px-5 py-3 bg-rose-50 text-rose-700 border border-rose-200 font-bold rounded-2xl text-xs flex items-center gap-2 shrink-0"
           >
             <Lock class="w-4 h-4" />
@@ -1247,6 +1250,44 @@
           </div>
         </div>
 
+        <!-- Panel Khusus Kurikulum: Kotak Input Nilai Langsung Otomatis -->
+        <div
+          v-if="isKurikulumQuickMode"
+          class="p-4 bg-gradient-to-r from-indigo-50 via-purple-50/60 to-teal-50/50 rounded-2xl border border-indigo-200/90 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+        >
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider shadow-2xs">
+                Khusus Akun Kurikulum
+              </span>
+              <span class="text-xs sm:text-sm font-black text-indigo-950">
+                Kotak Nilai Langsung &rarr; Otomatis Mengisi Semua Butir Soal
+              </span>
+              <span
+                v-if="examMissingObjectiveKeysCount > 0"
+                class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold"
+              >
+                ⚠️ {{ examMissingObjectiveKeysCount }} soal objektif belum berkunci
+              </span>
+            </div>
+            <p class="text-[11px] text-indigo-900/80 font-medium leading-relaxed">
+              Ketik angka nilai (<strong>0–100</strong>) atau <strong>Paste (Ctrl+V)</strong> daftar nilai dari Excel ke kotak <strong>Nilai Langsung</strong>. Seluruh jawaban PG, PGK, B/S, Menjodohkan, Isian &amp; skor Uraian otomatis terisi proporsional sesuai soal guru (hanya siswa yang diubah yang disimpan, aman tidak menimpa data guru).
+            </p>
+          </div>
+          <div class="flex items-center gap-2 flex-shrink-0 flex-wrap">
+            <button
+              type="button"
+              @click="fillUngradedWithTargetKkm"
+              :disabled="studentCorrectionCounts.ungraded === 0"
+              class="px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-300 text-xs font-extrabold transition-all cursor-pointer shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+              title="Otomatis isi nilai pas KKM untuk semua siswa yang masih Belum Dikoreksi di tampilan ini"
+            >
+              <Target class="w-3.5 h-3.5 text-indigo-600" />
+              <span>Isi KKM ({{ activeExam?.kkm || 75 }}) ke {{ studentCorrectionCounts.ungraded }} Kosong</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Student Answer Rows -->
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs text-slate-600">
@@ -1254,6 +1295,10 @@
               <tr>
                 <th class="px-4 py-3.5 w-12 text-center">No</th>
                 <th class="px-4 py-3.5 min-w-[160px] sm:min-w-[180px]">Nama Siswa</th>
+                <th v-if="isKurikulumQuickMode" class="px-3 py-3.5 min-w-[145px] text-center bg-indigo-50/70 text-indigo-800 border-x border-indigo-100">
+                  <div>Nilai Langsung</div>
+                  <span class="text-[9px] font-semibold normal-case text-indigo-600 block">Ketik / Paste Excel (0–100)</span>
+                </th>
                 <th class="px-4 py-3.5 min-w-[340px] sm:min-w-[420px]">
                   <div>Jawaban PG Biasa ({{ pgBiasaQuestionsCount }} Butir)</div>
                   <span v-if="hasComplexQuestions" class="text-[9px] font-normal text-teal-700 normal-case block">
@@ -1290,6 +1335,34 @@
                     </span>
                   </div>
                   <div class="text-[10px] text-slate-400 font-mono">NISN: {{ student.nisn || '-' }} • {{ student.gender === 'L' ? 'Laki-laki' : 'Perempuan' }}</div>
+                </td>
+                <!-- Kotak Input Nilai Langsung (Khusus Kurikulum) -->
+                <td v-if="isKurikulumQuickMode" class="px-3 py-3 text-center bg-indigo-50/25 border-x border-indigo-100/80">
+                  <div class="flex flex-col items-center gap-1">
+                    <input
+                      v-model="student.kurikulum_target_score"
+                      @input="onKurikulumTargetInput(student)"
+                      @keydown.enter.prevent="focusAdjacentKurikulumTarget(idx, 1)"
+                      @keydown.down.prevent="focusAdjacentKurikulumTarget(idx, 1)"
+                      @keydown.up.prevent="focusAdjacentKurikulumTarget(idx, -1)"
+                      @paste="onKurikulumTargetPaste($event, idx)"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="any"
+                      placeholder="0–100"
+                      class="kurikulum-target-input w-20 bg-white border border-indigo-300 rounded-xl py-1.5 px-2 text-center text-xs font-black text-indigo-950 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-2xs transition-all"
+                      title="Ketik nilai target siswa (0-100) atau Paste daftar nilai dari Excel"
+                    />
+                    <span
+                      v-if="student.kurikulum_preview"
+                      class="text-[9px] font-bold font-mono leading-tight"
+                      :class="Math.abs(student.kurikulum_preview.totalScore - Number(student.kurikulum_target_score)) >= 0.05 ? 'text-amber-700' : 'text-indigo-700'"
+                    >
+                      {{ Math.abs(student.kurikulum_preview.totalScore - Number(student.kurikulum_target_score)) >= 0.05 ? `≈ ${student.kurikulum_preview.totalScore}` : `✓ ${student.kurikulum_preview.totalScore}` }}
+                      ({{ student.kurikulum_preview.correctPgCount }}B/{{ student.kurikulum_preview.wrongPgCount }}S)
+                    </span>
+                  </div>
                 </td>
                 <td class="px-4 py-3 min-w-[340px] sm:min-w-[420px]">
                   <div class="flex items-center gap-1 sm:gap-1.5 flex-nowrap">
@@ -1440,7 +1513,7 @@
                 </td>
               </tr>
               <tr v-if="displayedGradingStudents.length === 0">
-                <td :colspan="manualScoredQuestionsCount > 0 ? 8 : 7" class="px-4 py-10 text-center">
+                <td :colspan="manualScoredQuestionsCount > 0 ? (isKurikulumQuickMode ? 9 : 8) : (isKurikulumQuickMode ? 8 : 7)" class="px-4 py-10 text-center">
                   <div class="flex flex-col items-center justify-center gap-2 text-slate-400">
                     <Search class="w-7 h-7 text-slate-300" />
                     <p class="text-xs font-bold text-slate-600">Tidak ada siswa yang sesuai dengan pencarian atau filter status.</p>
@@ -4231,8 +4304,11 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api';
+import { useAuthStore } from '../stores/auth';
 import { formatAnalysisChartKey, formatAnalysisTableKey } from '../utils/examAnalysisFormat';
+import { distributeTargetScoreToStudent } from '../utils/examScoreDistributor';
 import { useToast } from '../composables/useToast';
 import { useConfirm } from '../composables/useConfirm';
 import {
@@ -4272,8 +4348,18 @@ import {
   Unlock
 } from 'lucide-vue-next';
 
+const route = useRoute();
+const router = useRouter();
+const auth = useAuthStore();
 const toast = useToast();
 const { confirm } = useConfirm();
+
+const isKurikulumQuickMode = computed(() => {
+  return auth.role === 'kurikulum' || (auth.primaryRole === 'kurikulum' && route.query.mode === 'kurikulum');
+});
+const isFromKurikulumMonitoring = computed(() => {
+  return isKurikulumQuickMode.value && route.query.mode === 'kurikulum';
+});
 
 const loading = ref(false);
 const exams = ref([]);
@@ -5667,6 +5753,8 @@ async function saveCurrentStudentCorrection(andNext = false) {
       s.total_score = null;
       s.remedial_score = null;
       s.is_passed = false;
+      s.kurikulum_target_score = null;
+      s.kurikulum_preview = null;
       toast.info(`Koreksi ${s.name} dikembalikan ke Belum Dikoreksi karena seluruh jawaban kosong.`);
     } else if (updatedRows.length > 0) {
       const updatedSub = updatedRows.find(r => Number(r.student_id) === Number(s.id));
@@ -5679,6 +5767,8 @@ async function saveCurrentStudentCorrection(andNext = false) {
         s.remedial_score = updatedSub.remedial_score;
         s.is_passed = updatedSub.is_passed;
         s.has_submitted = true;
+        s.kurikulum_target_score = updatedSub.total_score !== null && updatedSub.total_score !== undefined ? Number(updatedSub.total_score) : null;
+        s.kurikulum_preview = null;
       }
       toast.success(`Nilai ${s.name} berhasil disimpan & dihitung!`);
       markStudentsRecentlySaved([s.id]);
@@ -6008,6 +6098,8 @@ async function resetStudentCorrection(student) {
   student.total_score = null;
   student.remedial_score = null;
   student.is_passed = false;
+  student.kurikulum_target_score = null;
+  student.kurikulum_preview = null;
 
   if (selectedStudent.value?.id === student.id) {
     studentInitialSnapshot.value = takeStudentSnapshot(student);
@@ -6061,8 +6153,115 @@ function copyQuickKeysToClipboard() {
   });
 }
 
+const examMissingObjectiveKeysCount = computed(() => {
+  return (activeQuestions.value || []).filter(q => {
+    if (['essay', 'matching', 'short_answer'].includes(q.question_type)) return false;
+    return !String(q.correct_answer || '').trim();
+  }).length;
+});
+
+function applyKurikulumTargetScore(student, rawVal) {
+  if (!student || !activeExam.value) return false;
+  if (rawVal === '' || rawVal === null || rawVal === undefined) {
+    if (!student.has_submitted) {
+      student.student_answers = {};
+      student.essay_scores = {};
+      student.answer_string = '';
+    }
+    student.kurikulum_preview = null;
+    return false;
+  }
+
+  const parsed = Number(rawVal);
+  if (Number.isNaN(parsed)) return false;
+  const clamped = Math.max(0, Math.min(100, parsed));
+  if (clamped !== parsed) {
+    student.kurikulum_target_score = clamped;
+  }
+
+  const res = distributeTargetScoreToStudent(clamped, student, activeExam.value, activeQuestions.value);
+  student.student_answers = res.student_answers;
+  student.essay_scores = res.essay_scores;
+  syncStudentAnswerString(student);
+
+  // Bila sebelumnya ada nilai remedial lebih kecil dari total baru yang sudah tuntas, selaraskan
+  const kkmVal = Number(activeExam.value?.kkm || 75);
+  if (res.preview.totalScore >= kkmVal && (student.remedial_score === null || student.remedial_score < res.preview.totalScore)) {
+    student.remedial_score = student.has_submitted ? res.preview.totalScore : null;
+  }
+
+  student.kurikulum_preview = res.preview;
+  return true;
+}
+
+function onKurikulumTargetInput(student) {
+  applyKurikulumTargetScore(student, student.kurikulum_target_score);
+}
+
+function focusAdjacentKurikulumTarget(idx, delta) {
+  const inputs = document.querySelectorAll('.kurikulum-target-input');
+  const target = inputs[idx + delta];
+  if (target) {
+    target.focus();
+    target.select();
+  }
+}
+
+function onKurikulumTargetPaste(event, startIdx) {
+  const text = event.clipboardData?.getData('text') || '';
+  const tokens = text
+    .split(/[\r\n\t,;]+/)
+    .map(t => t.trim().replace(',', '.'))
+    .filter(t => t !== '');
+  if (tokens.length <= 1) return;
+
+  event.preventDefault();
+  let applied = 0;
+  const list = displayedGradingStudents.value || [];
+  for (let i = 0; i < tokens.length && (startIdx + i) < list.length; i++) {
+    const num = Number(tokens[i]);
+    if (!Number.isNaN(num)) {
+      const stu = list[startIdx + i];
+      stu.kurikulum_target_score = Math.max(0, Math.min(100, num));
+      applyKurikulumTargetScore(stu, stu.kurikulum_target_score);
+      applied++;
+    }
+  }
+  if (applied > 0) {
+    toast.success(`${applied} nilai siswa otomatis dipetakan ke seluruh butir soal!`);
+  }
+}
+
+async function fillUngradedWithTargetKkm() {
+  const kkm = Number(activeExam.value?.kkm || 75);
+  const targets = (displayedGradingStudents.value || []).filter(s => !isStudentEffectivelyGraded(s));
+  if (!targets.length) {
+    toast.info('Semua siswa pada tampilan ini sudah terkoreksi.');
+    return;
+  }
+
+  const ok = await confirm({
+    title: 'Isi Nilai KKM Otomatis (Kurikulum)',
+    message: `Otomatis mengisi nilai ${kkm} (serta menyusun jawaban PG, kompleks & skor uraiannya) untuk ${targets.length} siswa yang masih Belum Dikoreksi? Anda tetap bisa meninjau sebelum menekan Simpan.`,
+    type: 'info',
+    confirmText: `Ya, Isi ${targets.length} Siswa`,
+    cancelText: 'Batal'
+  });
+  if (!ok) return;
+
+  targets.forEach(s => {
+    s.kurikulum_target_score = kkm;
+    applyKurikulumTargetScore(s, kkm);
+  });
+  toast.success(`${targets.length} siswa berhasil diisi target KKM (${kkm}). Klik "Simpan & Hitung Koreksi" untuk menyimpan ke database.`);
+}
+
 onMounted(async () => {
   await Promise.all([fetchExams(), fetchMeta()]);
+  const targetExamId = Number(route.query.exam_id || 0);
+  if (targetExamId > 0) {
+    await openExamDetail(targetExamId, { initialTab: 'grading' });
+  }
 });
 
 async function fetchMeta() {
@@ -6617,9 +6816,9 @@ async function updateExam() {
   }
 }
 
-async function openExamDetail(id) {
+async function openExamDetail(id, opts = {}) {
   const targetExam = exams.value.find(e => e.id == id);
-  if (targetExam && isExamTypeLocked(targetExam.exam_type)) {
+  if (targetExam && !isKurikulumQuickMode.value && isExamTypeLocked(targetExam.exam_type)) {
     toast.warning(`Koreksi untuk jenis ujian ${examTypeLabel(targetExam.exam_type)} sedang dikunci oleh Kurikulum.`);
     return;
   }
@@ -6670,7 +6869,9 @@ async function openExamDetail(id) {
         remedial_score: remScore,
         student_answers: rawAnswers,
         answer_string: str,
-        essay_scores: essayScoresMap
+        essay_scores: essayScoresMap,
+        kurikulum_target_score: s.has_submitted && rawInitial !== null ? rawInitial : null,
+        kurikulum_preview: null
       };
     });
 
@@ -6689,7 +6890,7 @@ async function openExamDetail(id) {
     const { totalPoints, autoPgPct } = activeQuestionsPointSummary.value;
     autoSyncWeightsOnKeySave.value = totalPoints > 0 && Math.abs(Number(activeExam.value?.pg_weight ?? 0) - autoPgPct) < 0.5;
 
-    activeTab.value = 'keys';
+    activeTab.value = opts.initialTab || 'keys';
   } catch (err) {
     toast.error(err.response?.data?.message || 'Gagal memuat detail ujian.');
   } finally {
@@ -6698,6 +6899,10 @@ async function openExamDetail(id) {
 }
 
 function closeExamDetail() {
+  if (isFromKurikulumMonitoring.value) {
+    router.push('/admin/exam-corrections');
+    return;
+  }
   activeExam.value = null;
   fetchExams();
 }
@@ -6742,11 +6947,18 @@ async function submitAllGrades() {
     .filter(s => isStudentDraftDirty(s) && hasStudentCorrectionInput(s))
     .map(s => s.id);
 
-  // Kirim hanya siswa yang memiliki isian jawaban/skor ATAU yang sebelumnya sudah tersimpan di DB
-  // (siswa yang masih kosong total dilewati agar tidak tersimpan sebagai nilai 0 palsu)
-  const targetStudents = activeStudents.value.filter(s => hasStudentCorrectionInput(s) || s.has_submitted);
+  // Dalam mode Kurikulum, kirim hanya baris siswa yang memang diubah/diisi oleh Kurikulum (anti-timpa data guru lain).
+  // Dalam mode guru normal, kirim siswa yang punya input atau sudah tersimpan (skip yang masih kosong total).
+  const targetStudents = isKurikulumQuickMode.value
+    ? activeStudents.value.filter(s => isStudentDraftDirty(s))
+    : activeStudents.value.filter(s => hasStudentCorrectionInput(s) || s.has_submitted);
+
   if (targetStudents.length === 0) {
-    toast.warning('Belum ada jawaban atau skor siswa yang diisi untuk dikoreksi.');
+    toast.info(
+      isKurikulumQuickMode.value
+        ? 'Tidak ada perubahan nilai baru untuk disimpan.'
+        : 'Belum ada jawaban atau skor siswa yang diisi untuk dikoreksi.'
+    );
     return;
   }
 
@@ -6767,8 +6979,7 @@ async function submitAllGrades() {
     });
 
     toast.success(res?.message || res?.data?.message || 'Koreksi instan berhasil diproses!');
-    await openExamDetail(activeExam.value.id);
-    activeTab.value = 'grading';
+    await openExamDetail(activeExam.value.id, { initialTab: 'grading' });
     markStudentsRecentlySaved(
       dirtyIds.length > 0
         ? dirtyIds

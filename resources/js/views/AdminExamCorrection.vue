@@ -628,7 +628,17 @@
             class="flex-1 py-2 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Eye class="w-3.5 h-3.5" />
-            <span>Detail Koreksi</span>
+            <span>Detail</span>
+          </button>
+
+          <button
+            v-if="isKurikulumAccount"
+            @click="openKurikulumCorrection(exam.id)"
+            title="Buka Ruang Koreksi & Kotak Input Nilai Langsung (Khusus Kurikulum)"
+            class="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <PencilLine class="w-3.5 h-3.5" />
+            <span>Input Nilai</span>
           </button>
 
           <button
@@ -737,6 +747,15 @@
                   >
                     <Eye class="w-3.5 h-3.5" />
                     <span>Detail</span>
+                  </button>
+                  <button
+                    v-if="isKurikulumAccount"
+                    @click="openKurikulumCorrection(exam.id)"
+                    title="Buka Ruang Koreksi & Kotak Input Nilai Langsung (Khusus Kurikulum)"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+                  >
+                    <PencilLine class="w-3.5 h-3.5" />
+                    <span>Input Nilai</span>
                   </button>
                   <button
                     @click="openRecapPrint(exam.id)"
@@ -911,7 +930,7 @@
             </div>
 
             <!-- Action Buttons -->
-            <div class="flex items-center gap-2 self-end md:self-center shrink-0">
+            <div class="flex items-center gap-2 self-end md:self-center shrink-0 flex-wrap justify-end">
               <button
                 @click="inspectExam(exam.id)"
                 class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
@@ -919,6 +938,16 @@
               >
                 <Eye class="w-3.5 h-3.5" />
                 <span>Detail Koreksi</span>
+              </button>
+
+              <button
+                v-if="isKurikulumAccount"
+                @click="openKurikulumCorrection(exam.id)"
+                class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                title="Buka Ruang Koreksi & Isi Nilai Langsung (Khusus Kurikulum)"
+              >
+                <PencilLine class="w-3.5 h-3.5" />
+                <span>Buka &amp; Input Nilai</span>
               </button>
 
               <button
@@ -1035,6 +1064,18 @@
 
         <div class="px-6 sm:px-8 py-4 bg-slate-50 border-t border-slate-100 flex flex-col md:flex-row justify-between items-center gap-3">
           <div class="flex items-center gap-2 flex-wrap w-full md:w-auto">
+            <!-- Tombol Khusus Kurikulum: Buka Ruang Koreksi & Input Nilai Langsung -->
+            <button
+              v-if="isKurikulumAccount"
+              type="button"
+              @click="openKurikulumCorrection(selectedExamDetail?.id)"
+              class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm shadow-indigo-600/20 cursor-pointer"
+              title="Buka form koreksi siswa & isi nilai langsung otomatis (khusus Kurikulum)"
+            >
+              <PencilLine class="w-4 h-4" />
+              <span>Input Nilai Langsung</span>
+            </button>
+
             <!-- Tombol 1: Cetak Nilai Asli -->
             <button
               type="button"
@@ -1360,7 +1401,9 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import { api } from '../api';
+import { useAuthStore } from '../stores/auth';
 import { useToast } from '../composables/useToast';
 import ExamCorrectionPrintModals from '../components/ExamCorrectionPrintModals.vue';
 import {
@@ -1390,10 +1433,24 @@ import {
   ArrowRight,
   Calendar,
   Lock,
-  Unlock
+  Unlock,
+  PencilLine
 } from 'lucide-vue-next';
 
+const router = useRouter();
+const auth = useAuthStore();
 const toast = useToast();
+const isKurikulumAccount = computed(() => auth.role === 'kurikulum' || auth.user?.role === 'kurikulum');
+
+function openKurikulumCorrection(examId) {
+  if (!examId) return;
+  showDetailModal.value = false;
+  showSubjectGroupModal.value = false;
+  router.push({
+    path: '/teacher/exam-corrections',
+    query: { exam_id: String(examId), mode: 'kurikulum' }
+  });
+}
 
 const loading = ref(false);
 const exams = ref([]);
