@@ -11,7 +11,10 @@ use App\Models\Teacher;
 use App\Models\Student;
 use App\Models\ClassRoom;
 use App\Models\AcademicYear;
+use App\Http\Controllers\Admin\HeroSlideController;
 use App\Http\Controllers\Public\PpdbPublicController;
+use App\Models\HeroSlide;
+use Illuminate\Support\Facades\Schema;
 
 class WebsiteController extends Controller
 {
@@ -74,6 +77,10 @@ class WebsiteController extends Controller
             return !empty($c->homeroom_teacher_id);
         })->load('homeroomTeacher.subjects')->values();
         $achievements = \App\Models\Achievement::where('status', 'published')->latest()->get();
+        $heroSlides = Schema::hasTable('hero_slides')
+            ? HeroSlide::activeScheduled()->get()
+            : collect();
+        $heroSliderConfig = HeroSlideController::getSliderConfig();
 
         $data = [
             'posts' => $latestPosts,
@@ -82,6 +89,8 @@ class WebsiteController extends Controller
             'teachers' => $teachers,
             'classrooms' => $classrooms,
             'achievements' => $achievements,
+            'hero_slides' => $heroSlides,
+            'hero_slider_config' => $heroSliderConfig,
             'settings' => $settings,
             'stats' => $stats
         ];

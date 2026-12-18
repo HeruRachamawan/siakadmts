@@ -222,3 +222,18 @@ Route::middleware(['auth:sanctum', 'role:admin,operator'])
         Route::post('backups/schedule', [\App\Http\Controllers\Admin\BackupController::class, 'updateSchedule']);
     });
 
+// Banner & Slide Iklan PPDB Halaman Utama (Khusus Role Admin Saja)
+Route::middleware(['auth:sanctum', 'role:admin'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
+        Route::get('hero-slides', [\App\Http\Controllers\Admin\HeroSlideController::class, 'index']);
+        Route::post('hero-slides', [\App\Http\Controllers\Admin\HeroSlideController::class, 'store']);
+        Route::post('hero-slides/config', [\App\Http\Controllers\Admin\HeroSlideController::class, 'updateConfig']);
+        Route::post('hero-slides/reorder', [\App\Http\Controllers\Admin\HeroSlideController::class, 'reorder']);
+        Route::post('hero-slides/{id}/toggle', [\App\Http\Controllers\Admin\HeroSlideController::class, 'toggle']);
+        Route::post('hero-slides/{id}', [\App\Http\Controllers\Admin\HeroSlideController::class, 'update']);
+        Route::put('hero-slides/{id}', [\App\Http\Controllers\Admin\HeroSlideController::class, 'update']);
+        Route::delete('hero-slides/{id}', [\App\Http\Controllers\Admin\HeroSlideController::class, 'destroy']);
+    });
+

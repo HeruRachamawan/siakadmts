@@ -90,9 +90,17 @@
 
               <!-- Banner Utama Website (Hero Headline & Description) -->
               <div class="pt-5 border-t border-slate-100 space-y-4">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-900">Teks Banner Utama Halaman Depan (Hero Section)</h4>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-900">Teks Banner Utama Halaman Depan (Hero Section)</h4>
+                  </div>
+                  <RouterLink
+                    to="/admin/hero-slides"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold transition-colors"
+                  >
+                    <span>Kelola Slide Iklan PPDB, Brosur &amp; Timer &rarr;</span>
+                  </RouterLink>
                 </div>
                 <p class="text-[11px] text-slate-500 font-normal leading-relaxed -mt-2">
                   Ubah judul besar (headline) dan paragraf penjelasan yang tampil di bagian paling atas beranda publik website.

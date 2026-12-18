@@ -173,9 +173,14 @@
       </div>
     </div>
 
-    <!-- 1. Hero Section (Deep Emerald Dark Luxury with Animated Stats) -->
+    <!-- 1. Hero Section (Deep Emerald Dark Luxury with Animated Stats & Admin PPDB Carousel) -->
     <div class="pt-6 sm:pt-7">
-      <EtherealBeamsHero :settings="settings" :stats="stats" />
+      <EtherealBeamsHero
+        :settings="settings"
+        :stats="stats"
+        :hero-slides="heroSlides"
+        :slider-config="heroSliderConfig"
+      />
     </div>
 
     <!-- 2. Profil & Visi Misi Section (Pristine White Slate) -->
@@ -1253,6 +1258,12 @@ const faqs = [
 ];
 
 const posts = ref([]);
+const heroSlides = ref([]);
+const heroSliderConfig = ref({
+  enabled: true,
+  interval_seconds: 6,
+  show_profile_slide: true
+});
 const selectedPost = ref(null);
 
 function openPostModal(post) {
@@ -1390,6 +1401,10 @@ onMounted(async () => {
     teachers.value = data.teachers || [];
     classrooms.value = data.classrooms || [];
     achievements.value = data.achievements || [];
+    heroSlides.value = data.hero_slides || [];
+    if (data.hero_slider_config) {
+      heroSliderConfig.value = data.hero_slider_config;
+    }
     settings.value = data.settings || {};
     stats.value = data.stats || { students: 0, teachers: 0, classes: 0 };
   } catch (err) {

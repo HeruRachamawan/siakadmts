@@ -1045,6 +1045,20 @@
           <div v-else class="my-1 border-t border-slate-100"></div>
 
           <div v-show="isCollapsed || isSectionOpen('admin_website')" class="space-y-0.5">
+            <!-- Banner & Iklan PPDB (Halaman Utama) -->
+            <RouterLink
+              to="/admin/hero-slides"
+              :title="isCollapsed ? 'Banner & Iklan PPDB' : ''"
+              class="nav-link"
+              :class="isCollapsed ? 'justify-center' : ''"
+              active-class="nav-link-active"
+            >
+              <Megaphone class="w-4 h-4 flex-shrink-0 text-amber-600" />
+              <Transition name="label-fade">
+                <span v-if="!isCollapsed" class="text-sm whitespace-nowrap overflow-hidden">Iklan &amp; Brosur PPDB</span>
+              </Transition>
+            </RouterLink>
+
             <!-- Berita & Artikel -->
             <RouterLink
               to="/admin/posts"
@@ -1285,6 +1299,7 @@ import {
   ChevronDown,
   Database,
   Wallet,
+  Megaphone,
   X
 } from 'lucide-vue-next';
 
@@ -1327,7 +1342,7 @@ const routeSectionMap = {
   teacher_homeroom: ['/teacher/homeroom-attendance', '/teacher/students', '/teacher/asts-reports'],
   teacher_extra: ['/teacher/ppdb', '/teacher/profile'],
   admin_supervisi: ['/kurikulum/exam-reviews', '/admin/exam-reviews', '/admin/daily-student-attendance', '/admin/exam-corrections', '/admin/asts-reports', '/admin/ledger-monitoring', '/kurikulum/asts-monitoring', '/admin/attendance-reports', '/admin/schedules', '/admin/teacher-presensi-monitoring'],
-  admin_website: ['/admin/posts', '/admin/galleries', '/admin/achievements', '/admin/facilities'],
+  admin_website: ['/admin/hero-slides', '/admin/posts', '/admin/galleries', '/admin/achievements', '/admin/facilities'],
   admin_sistem: ['/admin/calendar-events', '/admin/users', '/admin/settings', '/admin/database-backup']
 };
 
