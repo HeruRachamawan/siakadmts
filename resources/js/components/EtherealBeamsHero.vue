@@ -3,6 +3,8 @@
     class="relative w-full bg-[#032218] border-b border-emerald-900/60 pt-24 pb-12 sm:pt-32 sm:pb-16 overflow-hidden font-inter text-white"
     @mouseenter="isHovered = true"
     @mouseleave="isHovered = false"
+    @touchstart.passive="onHeroTouchStart"
+    @touchend.passive="onHeroTouchEnd"
   >
     <!-- Subtle Elegant Grid Pattern -->
     <div class="absolute inset-0 bg-[linear-gradient(to_right,#064e3b15_1px,transparent_1px),linear-gradient(to_bottom,#064e3b15_1px,transparent_1px)] bg-[size:4rem_4rem] pointer-events-none opacity-70"></div>
@@ -12,7 +14,7 @@
     <div class="absolute bottom-0 left-0 w-[400px] h-[400px] bg-teal-500/10 rounded-full blur-[120px] pointer-events-none"></div>
 
     <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <Transition name="hero-slide" mode="out-in">
+      <Transition :name="slideDirection === 'next' ? 'hero-slide-next' : 'hero-slide-prev'" mode="out-in">
         <!-- SLIDE TYPE 1: PROFIL MADRASAH UTAMA (DEFAULT) -->
         <div
           v-if="currentSlide.type === 'profile'"
@@ -157,14 +159,14 @@
         >
           <!-- LEFT COLUMN: Promo Badge, Headline, Description & CTA -->
           <div class="lg:col-span-6 text-left space-y-5">
-            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/50 text-amber-200 text-xs font-bold shadow-xs">
+            <div class="hero-stagger-1 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/50 text-amber-200 text-xs font-bold shadow-xs">
               <Megaphone class="w-3.5 h-3.5 text-amber-300 animate-pulse" />
               <span class="tracking-wider uppercase text-[11px] font-black text-amber-200">
                 {{ currentSlide.badge_text || `PPDB ONLINE T.A. ${activeAcademicYearText}` }}
               </span>
             </div>
 
-            <div class="space-y-3">
+            <div class="hero-stagger-2 space-y-3">
               <h1 class="text-3xl sm:text-4xl lg:text-[2.75rem] font-black text-white tracking-tight leading-[1.18] font-lexend whitespace-pre-line">
                 {{ currentSlide.title }}
               </h1>
@@ -176,7 +178,7 @@
               </p>
             </div>
 
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2 flex-wrap">
+            <div class="hero-stagger-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2 flex-wrap">
               <component
                 :is="isInternalRoute(currentSlide.cta_url) ? 'RouterLink' : 'a'"
                 v-if="currentSlide.cta_text || currentSlide.cta_url"
@@ -203,37 +205,69 @@
             </div>
           </div>
 
-          <!-- RIGHT COLUMN: Brochure Poster Showcase (atau Kartu Identitas bila tanpa foto) -->
-          <div class="lg:col-span-6">
+          <!-- RIGHT COLUMN: Interactive 3D Brochure Poster Showcase -->
+          <div class="lg:col-span-6 hero-stagger-card">
             <div
               v-if="currentSlideImageUrl"
-              class="bg-gradient-to-b from-emerald-900/50 to-emerald-950/90 rounded-3xl border border-emerald-700/60 p-3 sm:p-4 shadow-2xl relative group"
+              class="hero-perspective-wrap"
+              @mousemove="handleCardMouseMove"
+              @mouseleave="handleCardMouseLeave"
             >
               <div
-                @click="openBrochureLightbox(currentSlide)"
-                class="relative rounded-2xl overflow-hidden bg-slate-950/70 border border-emerald-800/60 cursor-zoom-in flex items-center justify-center min-h-[240px] max-h-[410px]"
+                :style="cardTiltStyle"
+                class="bg-gradient-to-b from-emerald-900/55 via-emerald-950/90 to-slate-950/95 rounded-3xl border border-emerald-600/50 p-3 sm:p-4 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.65)] relative group overflow-hidden will-change-transform"
+                :class="tiltState.hovering ? '' : 'hero-card-float'"
               >
-                <img
-                  :src="currentSlideImageUrl"
-                  :alt="currentSlide.title"
-                  class="w-full max-h-[400px] object-contain transition-transform duration-500 group-hover:scale-[1.02]"
-                />
-                <div class="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/15 text-[11px] font-bold text-white flex items-center gap-1.5 shadow-lg">
-                  <ZoomIn class="w-3.5 h-3.5 text-amber-300" />
-                  <span>Klik untuk Zoom Brosur</span>
-                </div>
-              </div>
+                <!-- Interactive Glossy Glare Layer -->
+                <div
+                  class="absolute inset-0 pointer-events-none transition-opacity duration-300 rounded-3xl z-20"
+                  :style="cardGlareStyle"
+                ></div>
 
-              <div class="flex items-center justify-between gap-3 pt-3 px-1 text-[11px] text-emerald-200/80">
-                <span class="font-semibold truncate">{{ currentSlide.badge_text || 'Brosur Resmi PPDB Madrasah' }}</span>
-                <a
-                  :href="currentSlideImageUrl"
-                  :download="`Brosur_${slugify(currentSlide.title)}.jpg`"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-800/70 hover:bg-emerald-700 text-white font-bold transition-colors flex-shrink-0"
+                <div
+                  @click="openBrochureLightbox(currentSlide)"
+                  class="relative rounded-2xl overflow-hidden bg-slate-950 border border-emerald-700/50 cursor-zoom-in flex items-center justify-center min-h-[260px] max-h-[420px] p-2.5 sm:p-3.5"
                 >
-                  <Download class="w-3 h-3" />
-                  <span>Unduh Brosur</span>
-                </a>
+                  <!-- Ambient Blurred Backdrop Layer (Eliminates Empty Dark Sidebars) -->
+                  <img
+                    :src="currentSlideImageUrl"
+                    alt=""
+                    aria-hidden="true"
+                    class="absolute inset-0 w-full h-full object-cover scale-125 blur-2xl opacity-45 brightness-75 saturate-150 pointer-events-none select-none transition-transform duration-700 ease-out group-hover:scale-[1.32]"
+                  />
+                  <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-emerald-950/35 pointer-events-none"></div>
+
+                  <!-- Shimmer Light Sweep on Hover -->
+                  <div class="hero-shine-sweep pointer-events-none z-20"></div>
+
+                  <!-- Main Sharp Brochure Image -->
+                  <img
+                    :src="currentSlideImageUrl"
+                    :alt="currentSlide.title"
+                    class="relative z-10 w-full max-h-[390px] object-contain rounded-xl drop-shadow-[0_18px_32px_rgba(0,0,0,0.6)] transition-transform duration-500 ease-out group-hover:scale-[1.035]"
+                  />
+
+                  <div class="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-slate-950/80 group-hover:bg-amber-400 group-hover:text-slate-950 backdrop-blur-md border border-white/20 group-hover:border-amber-300 text-[11px] font-bold text-white flex items-center gap-1.5 shadow-lg transition-all duration-300">
+                    <ZoomIn class="w-3.5 h-3.5 text-amber-300 group-hover:text-slate-950 transition-colors" />
+                    <span>Klik Brosur untuk Zoom</span>
+                  </div>
+                </div>
+
+                <div class="relative z-20 flex items-center justify-between gap-3 pt-3 px-1 text-[11px] text-emerald-200/85">
+                  <span class="font-semibold truncate flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse flex-shrink-0"></span>
+                    <span class="truncate">{{ currentSlide.badge_text || 'Brosur Resmi PPDB Madrasah' }}</span>
+                  </span>
+                  <a
+                    :href="currentSlideImageUrl"
+                    :download="`Brosur_${slugify(currentSlide.title)}.jpg`"
+                    @click.stop
+                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-800/80 hover:bg-emerald-700 text-white font-bold transition-all active:scale-95 flex-shrink-0 border border-emerald-600/50"
+                  >
+                    <Download class="w-3 h-3" />
+                    <span>Unduh Brosur</span>
+                  </a>
+                </div>
               </div>
             </div>
 
@@ -338,50 +372,138 @@
       ></div>
     </div>
 
-    <!-- LIGHTBOX MODAL UNTUK ZOOM BROSUR PPDB -->
+    <!-- LIGHTBOX MODAL INTERAKTIF UNTUK ZOOM BROSUR PPDB -->
     <Teleport to="body">
-      <div
-        v-if="brochureLightbox"
-        @click.self="closeBrochureLightbox"
-        class="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
-      >
-        <div class="relative max-w-4xl w-full flex flex-col items-center space-y-4">
-          <div class="w-full flex items-center justify-between gap-3 text-white">
-            <div class="min-w-0">
-              <span class="text-[10px] font-black uppercase tracking-wider text-amber-300 block">
-                {{ brochureLightbox.badge_text || 'Brosur Resmi PPDB' }}
-              </span>
-              <h3 class="text-sm sm:text-base font-bold truncate">{{ brochureLightbox.title }}</h3>
-            </div>
-            <div class="flex items-center gap-2 flex-shrink-0">
-              <a
-                :href="brochureLightbox.imageUrl"
-                :download="`Brosur_${slugify(brochureLightbox.title)}.jpg`"
-                class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
-              >
-                <Download class="w-4 h-4" />
-                <span>Unduh Brosur</span>
-              </a>
-              <button
-                type="button"
-                @click="closeBrochureLightbox"
-                class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
-                title="Tutup"
-              >
-                <X class="w-5 h-5" />
-              </button>
-            </div>
-          </div>
+      <Transition name="lightbox-fade">
+        <div
+          v-if="brochureLightbox"
+          @click.self="closeBrochureLightbox"
+          class="fixed inset-0 z-[100] bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+        >
+          <div class="relative max-w-5xl w-full flex flex-col items-center space-y-3 sm:space-y-4">
+            <!-- Header & Controls -->
+            <div class="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-white bg-white/5 border border-white/10 rounded-2xl px-4 py-3 backdrop-blur-md">
+              <div class="min-w-0">
+                <span class="text-[10px] font-black uppercase tracking-wider text-amber-300 block">
+                  {{ brochureLightbox.badge_text || 'Brosur Resmi PPDB' }}
+                </span>
+                <h3 class="text-sm sm:text-base font-bold truncate">{{ brochureLightbox.title }}</h3>
+              </div>
 
-          <div class="w-full max-h-[80vh] rounded-2xl overflow-hidden bg-slate-900 border border-white/10 shadow-2xl flex items-center justify-center p-2">
-            <img
-              :src="brochureLightbox.imageUrl"
-              :alt="brochureLightbox.title"
-              class="max-w-full max-h-[76vh] object-contain rounded-xl"
-            />
+              <div class="flex items-center gap-2 flex-wrap justify-end flex-shrink-0">
+                <!-- Zoom Controls -->
+                <div class="flex items-center gap-1 bg-slate-900/90 border border-white/15 rounded-xl p-1">
+                  <button
+                    type="button"
+                    @click="adjustLightboxZoom(-0.5)"
+                    :disabled="lightboxZoom <= 1"
+                    class="w-8 h-8 rounded-lg hover:bg-white/10 disabled:opacity-40 flex items-center justify-center text-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+                    title="Perkecil"
+                  >
+                    <ZoomOut class="w-4 h-4" />
+                  </button>
+                  <span class="px-2 text-[11px] font-mono font-bold text-amber-300 min-w-[46px] text-center">
+                    {{ Math.round(lightboxZoom * 100) }}%
+                  </span>
+                  <button
+                    type="button"
+                    @click="adjustLightboxZoom(0.5)"
+                    :disabled="lightboxZoom >= 2.5"
+                    class="w-8 h-8 rounded-lg hover:bg-white/10 disabled:opacity-40 flex items-center justify-center text-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+                    title="Perbesar"
+                  >
+                    <ZoomIn class="w-4 h-4" />
+                  </button>
+                  <button
+                    v-if="lightboxZoom > 1"
+                    type="button"
+                    @click="resetLightboxView"
+                    class="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-emerald-300 transition-colors cursor-pointer"
+                    title="Reset Zoom"
+                  >
+                    <RotateCcw class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <!-- Navigation inside Lightbox if multiple brochures -->
+                <div v-if="brochureSlidesList.length > 1" class="flex items-center gap-1 bg-slate-900/90 border border-white/15 rounded-xl p-1">
+                  <button
+                    type="button"
+                    @click="navigateLightbox(-1)"
+                    class="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white transition-colors cursor-pointer"
+                    title="Brosur Sebelumnya (←)"
+                  >
+                    <ChevronLeft class="w-4 h-4" />
+                  </button>
+                  <span class="px-1.5 text-[11px] font-mono text-white/80">
+                    {{ currentLightboxBrochureIndex + 1 }}/{{ brochureSlidesList.length }}
+                  </span>
+                  <button
+                    type="button"
+                    @click="navigateLightbox(1)"
+                    class="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white transition-colors cursor-pointer"
+                    title="Brosur Berikutnya (→)"
+                  >
+                    <ChevronRight class="w-4 h-4" />
+                  </button>
+                </div>
+
+                <a
+                  :href="brochureLightbox.imageUrl"
+                  :download="`Brosur_${slugify(brochureLightbox.title)}.jpg`"
+                  class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+                >
+                  <Download class="w-4 h-4" />
+                  <span class="hidden sm:inline">Unduh Brosur</span>
+                </a>
+                <button
+                  type="button"
+                  @click="closeBrochureLightbox"
+                  class="w-9 h-9 rounded-xl bg-white/15 hover:bg-rose-500/80 text-white flex items-center justify-center cursor-pointer transition-colors"
+                  title="Tutup (Esc)"
+                >
+                  <X class="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive Zoom & Pan Canvas -->
+            <div
+              ref="lightboxStageRef"
+              class="relative w-full h-[76vh] rounded-2xl overflow-hidden bg-slate-900/95 border border-white/15 shadow-2xl flex items-center justify-center select-none"
+              :class="lightboxZoom > 1 ? (lightboxPan.dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'"
+              @mousedown="onLightboxMouseDown"
+              @mousemove="onLightboxMouseMove"
+              @mouseup="onLightboxMouseUp"
+              @mouseleave="onLightboxMouseUp"
+              @click="onLightboxImageClick"
+            >
+              <!-- Subtle Ambient Glow Behind Lightbox Poster -->
+              <img
+                :src="brochureLightbox.imageUrl"
+                alt=""
+                aria-hidden="true"
+                class="absolute inset-0 w-full h-full object-cover blur-3xl opacity-25 scale-125 pointer-events-none"
+              />
+
+              <Transition :name="lightboxDirection === 'next' ? 'hero-slide-next' : 'hero-slide-prev'" mode="out-in">
+                <img
+                  :key="brochureLightbox.imageUrl"
+                  :src="brochureLightbox.imageUrl"
+                  :alt="brochureLightbox.title"
+                  draggable="false"
+                  :style="lightboxImageStyle"
+                  class="relative z-10 max-w-[96%] max-h-[72vh] object-contain rounded-xl shadow-2xl will-change-transform"
+                />
+              </Transition>
+
+              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-950/75 border border-white/15 text-[10px] sm:text-[11px] text-white/80 backdrop-blur-md pointer-events-none whitespace-nowrap">
+                {{ lightboxZoom > 1 ? 'Tahan & geser gambar untuk membaca detail • Klik Reset untuk kembali' : 'Klik gambar untuk Zoom 175% • Gunakan tombol + / − di atas' }}
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>
@@ -400,6 +522,8 @@ import {
   UserPlus,
   Megaphone,
   ZoomIn,
+  ZoomOut,
+  RotateCcw,
   Download,
   X
 } from 'lucide-vue-next';
@@ -440,10 +564,67 @@ const slidesList = computed(() => {
 });
 
 const activeSlideIndex = ref(0);
+const slideDirection = ref('next');
 const isHovered = ref(false);
 const brochureLightbox = ref(null);
+const lightboxZoom = ref(1);
+const lightboxDirection = ref('next');
+const lightboxStageRef = ref(null);
+const lightboxPan = reactive({
+  x: 0,
+  y: 0,
+  dragging: false,
+  moved: false,
+  startX: 0,
+  startY: 0,
+  originX: 0,
+  originY: 0
+});
+const tiltState = reactive({
+  rotateX: 0,
+  rotateY: 0,
+  glareX: 50,
+  glareY: 50,
+  hovering: false
+});
+let touchStartX = 0;
+let touchStartY = 0;
 const elapsedMs = ref(0);
 let tickTimer = null;
+
+const brochureSlidesList = computed(() => {
+  return slidesList.value
+    .filter((s) => s.type === 'promo' && getStorageUrl(s.image_url || s.image_path || ''))
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      badge_text: s.badge_text,
+      imageUrl: getStorageUrl(s.image_url || s.image_path || '')
+    }));
+});
+
+const currentLightboxBrochureIndex = computed(() => {
+  if (!brochureLightbox.value || !brochureSlidesList.value.length) return 0;
+  const idx = brochureSlidesList.value.findIndex((b) => b.imageUrl === brochureLightbox.value.imageUrl);
+  return idx >= 0 ? idx : 0;
+});
+
+const cardTiltStyle = computed(() => ({
+  transform: `rotateX(${tiltState.rotateX}deg) rotateY(${tiltState.rotateY}deg)`,
+  transition: tiltState.hovering
+    ? 'transform 0.12s ease-out, box-shadow 0.25s ease'
+    : 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease'
+}));
+
+const cardGlareStyle = computed(() => ({
+  opacity: tiltState.hovering ? 1 : 0,
+  background: `radial-gradient(circle at ${tiltState.glareX}% ${tiltState.glareY}%, rgba(255, 255, 255, 0.16), transparent 58%)`
+}));
+
+const lightboxImageStyle = computed(() => ({
+  transform: `translate3d(${lightboxPan.x}px, ${lightboxPan.y}px, 0) scale(${lightboxZoom.value})`,
+  transition: lightboxPan.dragging ? 'none' : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)'
+}));
 
 const autoRotateEnabled = computed(() => props.sliderConfig?.enabled !== false);
 const intervalSeconds = computed(() => {
@@ -471,35 +652,156 @@ function resetTimer() {
   elapsedMs.value = 0;
 }
 
+function handleCardMouseMove(e) {
+  const el = e.currentTarget;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width;
+  const y = (e.clientY - rect.top) / rect.height;
+  tiltState.hovering = true;
+  tiltState.rotateY = Number(((x - 0.5) * 9).toFixed(2));
+  tiltState.rotateX = Number(((0.5 - y) * 9).toFixed(2));
+  tiltState.glareX = Math.round(x * 100);
+  tiltState.glareY = Math.round(y * 100);
+}
+
+function handleCardMouseLeave() {
+  tiltState.hovering = false;
+  tiltState.rotateX = 0;
+  tiltState.rotateY = 0;
+}
+
+function onHeroTouchStart(e) {
+  if (!e.touches || !e.touches.length) return;
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}
+
+function onHeroTouchEnd(e) {
+  if (brochureLightbox.value || !e.changedTouches || !e.changedTouches.length) return;
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (dx < 0) {
+      nextSlide();
+    } else {
+      prevSlide();
+    }
+  }
+}
+
 function nextSlide() {
   if (slidesList.value.length <= 1) return;
+  slideDirection.value = 'next';
   activeSlideIndex.value = (activeSlideIndex.value + 1) % slidesList.value.length;
   resetTimer();
 }
 
 function prevSlide() {
   if (slidesList.value.length <= 1) return;
+  slideDirection.value = 'prev';
   activeSlideIndex.value = (activeSlideIndex.value - 1 + slidesList.value.length) % slidesList.value.length;
   resetTimer();
 }
 
 function goToSlide(idx) {
+  if (idx === activeSlideIndex.value) return;
+  slideDirection.value = idx > activeSlideIndex.value ? 'next' : 'prev';
   activeSlideIndex.value = idx;
   resetTimer();
+}
+
+function resetLightboxView() {
+  lightboxZoom.value = 1;
+  lightboxPan.x = 0;
+  lightboxPan.y = 0;
+  lightboxPan.dragging = false;
+  lightboxPan.moved = false;
+}
+
+function adjustLightboxZoom(delta) {
+  const next = Math.max(1, Math.min(2.5, Number((lightboxZoom.value + delta).toFixed(2))));
+  lightboxZoom.value = next;
+  if (next <= 1) {
+    lightboxPan.x = 0;
+    lightboxPan.y = 0;
+  }
 }
 
 function openBrochureLightbox(slide) {
   const imageUrl = getStorageUrl(slide?.image_url || slide?.image_path || '');
   if (!imageUrl) return;
+  resetLightboxView();
+  lightboxDirection.value = 'next';
   brochureLightbox.value = {
+    id: slide.id,
     title: slide.title,
     badge_text: slide.badge_text,
     imageUrl
   };
 }
 
+function navigateLightbox(step) {
+  const list = brochureSlidesList.value;
+  if (list.length <= 1) return;
+  lightboxDirection.value = step >= 0 ? 'next' : 'prev';
+  const nextIdx = (currentLightboxBrochureIndex.value + step + list.length) % list.length;
+  resetLightboxView();
+  brochureLightbox.value = { ...list[nextIdx] };
+}
+
+function onLightboxMouseDown(e) {
+  if (lightboxZoom.value <= 1) return;
+  lightboxPan.dragging = true;
+  lightboxPan.moved = false;
+  lightboxPan.startX = e.clientX;
+  lightboxPan.startY = e.clientY;
+  lightboxPan.originX = lightboxPan.x;
+  lightboxPan.originY = lightboxPan.y;
+}
+
+function onLightboxMouseMove(e) {
+  if (!lightboxPan.dragging) return;
+  const dx = e.clientX - lightboxPan.startX;
+  const dy = e.clientY - lightboxPan.startY;
+  if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+    lightboxPan.moved = true;
+  }
+  const limit = 380;
+  lightboxPan.x = Math.max(-limit, Math.min(limit, lightboxPan.originX + dx));
+  lightboxPan.y = Math.max(-limit, Math.min(limit, lightboxPan.originY + dy));
+}
+
+function onLightboxMouseUp() {
+  lightboxPan.dragging = false;
+}
+
+function onLightboxImageClick() {
+  if (lightboxPan.moved) {
+    lightboxPan.moved = false;
+    return;
+  }
+  if (lightboxZoom.value > 1) {
+    resetLightboxView();
+  } else {
+    lightboxZoom.value = 1.75;
+  }
+}
+
 function closeBrochureLightbox() {
   brochureLightbox.value = null;
+  resetLightboxView();
+}
+
+function handleHeroKeydown(e) {
+  if (!brochureLightbox.value) return;
+  if (e.key === 'Escape') {
+    closeBrochureLightbox();
+  } else if (e.key === 'ArrowRight') {
+    navigateLightbox(1);
+  } else if (e.key === 'ArrowLeft') {
+    navigateLightbox(-1);
+  }
 }
 
 function isInternalRoute(url) {
@@ -594,10 +896,12 @@ function startRotationLoop() {
 onMounted(() => {
   runCountUp();
   startRotationLoop();
+  window.addEventListener('keydown', handleHeroKeydown);
 });
 
 onUnmounted(() => {
   if (tickTimer) clearInterval(tickTimer);
+  window.removeEventListener('keydown', handleHeroKeydown);
 });
 
 watch(
@@ -620,18 +924,138 @@ watch(
 </script>
 
 <style scoped>
-.hero-slide-enter-active,
-.hero-slide-leave-active {
-  transition: opacity 0.35s ease, transform 0.35s ease;
+/* Directional Horizontal Slide + Smooth Blur Transition */
+.hero-slide-next-enter-active,
+.hero-slide-prev-enter-active {
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.45s ease;
+}
+.hero-slide-next-leave-active,
+.hero-slide-prev-leave-active {
+  transition: opacity 0.28s ease-in,
+    transform 0.28s ease-in,
+    filter 0.28s ease-in;
 }
 
-.hero-slide-enter-from {
+.hero-slide-next-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translate3d(34px, 0, 0) scale(0.985);
+  filter: blur(4px);
+}
+.hero-slide-next-leave-to {
+  opacity: 0;
+  transform: translate3d(-28px, 0, 0) scale(0.985);
+  filter: blur(3px);
 }
 
-.hero-slide-leave-to {
+.hero-slide-prev-enter-from {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translate3d(-34px, 0, 0) scale(0.985);
+  filter: blur(4px);
+}
+.hero-slide-prev-leave-to {
+  opacity: 0;
+  transform: translate3d(28px, 0, 0) scale(0.985);
+  filter: blur(3px);
+}
+
+/* Staggered Micro-Entrance on Active Slide */
+.hero-stagger-1 {
+  animation: heroRiseIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.hero-stagger-2 {
+  animation: heroRiseIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+.hero-stagger-3 {
+  animation: heroRiseIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+.hero-stagger-card {
+  animation: heroCardPopIn 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+@keyframes heroRiseIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes heroCardPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 3D Perspective & Idle Floating Brochure Card */
+.hero-perspective-wrap {
+  perspective: 1100px;
+}
+
+.hero-card-float {
+  animation: heroFloatSoft 5.5s ease-in-out infinite;
+}
+
+@keyframes heroFloatSoft {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+/* Glossy Shimmer Light Sweep Across Brochure on Hover */
+.hero-shine-sweep {
+  position: absolute;
+  top: -20%;
+  left: -75%;
+  width: 50%;
+  height: 140%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.03) 35%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.03) 65%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  transition: left 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .hero-shine-sweep {
+  left: 135%;
+}
+
+/* Lightbox Smooth Pop-In */
+.lightbox-fade-enter-active,
+.lightbox-fade-leave-active {
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lightbox-fade-enter-from,
+.lightbox-fade-leave-to {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-card-float,
+  .hero-stagger-1,
+  .hero-stagger-2,
+  .hero-stagger-3,
+  .hero-stagger-card {
+    animation: none !important;
+  }
 }
 </style>
