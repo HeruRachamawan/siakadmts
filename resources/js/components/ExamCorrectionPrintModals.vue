@@ -300,7 +300,11 @@
                   class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1"
                 >
                   <span class="w-1.5 h-1.5 rounded-full" :class="selectedGradeListPaperSize === 'f4' ? 'bg-indigo-600' : 'bg-blue-600'"></span>
-                  {{ selectedGradeListPaperSize === 'f4' ? 'Ukuran F4 / Folio (33 × 21.5 cm)' : 'Ukuran A4 (29.7 × 21 cm)' }}
+                  {{
+                    selectedGradeListOrientation === 'portrait'
+                      ? (selectedGradeListPaperSize === 'f4' ? 'Ukuran F4 / Folio Potret (21.5 × 33 cm)' : 'Ukuran A4 Potret (21 × 29.7 cm)')
+                      : (selectedGradeListPaperSize === 'f4' ? 'Ukuran F4 / Folio Lanskap (33 × 21.5 cm)' : 'Ukuran A4 Lanskap (29.7 × 21 cm)')
+                  }}
                 </span>
               </div>
               <p class="text-xs text-slate-500 font-medium">Format resmi kurikulum dengan capaian per bentuk soal &amp; nilai akhir tunggal.</p>
@@ -314,27 +318,50 @@
               <span>Pastikan centang <strong class="font-black text-amber-950">"Background graphics"</strong> di dialog cetak agar warna tabel &amp; status tuntas muncul.</span>
             </div>
 
-            <!-- Pilihan Ukuran Kertas (A4 / F4) -->
-            <div class="flex items-center bg-slate-200/90 p-1 rounded-xl border border-slate-300 shadow-inner">
-              <button
-                type="button"
-                @click="selectedGradeListPaperSize = 'f4'"
-                :class="selectedGradeListPaperSize === 'f4' ? 'bg-white text-indigo-800 shadow font-black' : 'text-slate-600 hover:text-slate-900 font-semibold'"
-                class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                title="Kertas F4 / Folio Lanskap (330 x 215 mm) - Standar madrasah"
-              >
-                <span>F4 / Folio</span>
-                <span class="px-1.5 py-0.2 bg-indigo-100 text-indigo-800 text-[9px] font-black rounded-full uppercase tracking-tighter">Rekomendasi</span>
-              </button>
-              <button
-                type="button"
-                @click="selectedGradeListPaperSize = 'a4'"
-                :class="selectedGradeListPaperSize === 'a4' ? 'bg-white text-slate-900 shadow font-black' : 'text-slate-600 hover:text-slate-900 font-semibold'"
-                class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                title="Kertas A4 Lanskap (297 x 210 mm)"
-              >
-                <span>A4</span>
-              </button>
+            <!-- Pilihan Ukuran Kertas (A4 / F4) & Orientasi (Potret / Lanskap) -->
+            <div class="flex items-center gap-2 flex-wrap">
+              <div class="flex items-center bg-slate-200/90 p-1 rounded-xl border border-slate-300 shadow-inner">
+                <button
+                  type="button"
+                  @click="selectedGradeListPaperSize = 'f4'"
+                  :class="selectedGradeListPaperSize === 'f4' ? 'bg-white text-indigo-800 shadow font-black' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+                  class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  title="Kertas F4 / Folio (330 x 215 mm) - Standar madrasah"
+                >
+                  <span>F4 / Folio</span>
+                  <span class="px-1.5 py-0.2 bg-indigo-100 text-indigo-800 text-[9px] font-black rounded-full uppercase tracking-tighter">Rekomendasi</span>
+                </button>
+                <button
+                  type="button"
+                  @click="selectedGradeListPaperSize = 'a4'"
+                  :class="selectedGradeListPaperSize === 'a4' ? 'bg-white text-slate-900 shadow font-black' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+                  class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  title="Kertas A4 (297 x 210 mm)"
+                >
+                  <span>A4</span>
+                </button>
+              </div>
+
+              <div class="flex items-center bg-slate-200/90 p-1 rounded-xl border border-slate-300 shadow-inner">
+                <button
+                  type="button"
+                  @click="selectedGradeListOrientation = 'portrait'"
+                  :class="selectedGradeListOrientation === 'portrait' ? 'bg-white text-indigo-800 shadow font-black' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+                  class="px-2.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1 cursor-pointer"
+                  title="Format Potret (Tegak)"
+                >
+                  <span>Potret (Tegak)</span>
+                </button>
+                <button
+                  type="button"
+                  @click="selectedGradeListOrientation = 'landscape'"
+                  :class="selectedGradeListOrientation === 'landscape' ? 'bg-white text-slate-900 shadow font-black' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+                  class="px-2.5 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1 cursor-pointer"
+                  title="Format Lanskap (Mendatar)"
+                >
+                  <span>Lanskap</span>
+                </button>
+              </div>
             </div>
 
             <button
@@ -350,7 +377,7 @@
               @click="exportGradeListToWord"
               type="button"
               class="px-4 sm:px-5 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold rounded-xl text-xs transition-all shadow-md shadow-blue-600/20 flex items-center gap-2 cursor-pointer"
-              title="Unduh format dokumen Microsoft Word (.doc) lanskap resmi"
+              title="Unduh format dokumen Microsoft Word (.doc) sesuai ukuran & orientasi pilihan"
             >
               <FileText class="w-4 h-4" />
               <span>Unduh Word (.doc)</span>
@@ -371,8 +398,13 @@
         <div class="flex-1 overflow-auto p-4 sm:p-8 bg-slate-200/90 flex justify-start xl:justify-center items-start">
           <div
             :id="gradeListSheetId"
-            :class="selectedGradeListPaperSize === 'f4' ? 'w-[1200px] min-w-[1200px]' : 'w-[1040px] min-w-[1040px]'"
-            class="printable-recap-sheet bg-white p-6 sm:p-10 shadow-2xl border border-slate-300 text-slate-900 rounded-xl space-y-5 my-2 transition-all duration-200"
+            :class="[
+              selectedGradeListOrientation === 'portrait'
+                ? (selectedGradeListPaperSize === 'f4' ? 'w-[840px] min-w-[840px]' : 'w-[794px] min-w-[794px]')
+                : (selectedGradeListPaperSize === 'f4' ? 'w-[1200px] min-w-[1200px]' : 'w-[1040px] min-w-[1040px]'),
+              selectedGradeListOrientation === 'portrait' ? 'p-5 sm:p-7' : 'p-6 sm:p-10'
+            ]"
+            class="printable-recap-sheet bg-white shadow-2xl border border-slate-300 text-slate-900 rounded-xl space-y-5 my-2 transition-all duration-200"
           >
             <!-- Kop Madrasah -->
             <div class="flex items-center justify-between gap-4">
@@ -444,25 +476,25 @@
               <table class="w-full border-collapse text-xs">
                 <thead>
                   <tr class="bg-slate-100 text-slate-800 uppercase font-black tracking-wider text-center text-[10px]">
-                    <th rowspan="2" class="border border-slate-300 px-1 py-1.5 text-center" style="width: 3.5%; min-width: 26px;">No</th>
-                    <th rowspan="2" class="border border-slate-300 px-1.5 py-1.5 text-center font-mono" style="width: 11%; min-width: 75px;">NISN</th>
-                    <th rowspan="2" class="border border-slate-300 px-2 py-1.5 text-left" style="width: 25%; min-width: 150px;">Nama Siswa</th>
-                    <th rowspan="2" class="border border-slate-300 px-1 py-1.5 text-center" style="width: 3.5%; min-width: 26px;">L/P</th>
+                    <th rowspan="2" class="border border-slate-300 px-1 py-1.5 text-center" style="width: 3.5%;">No</th>
+                    <th rowspan="2" class="border border-slate-300 px-1.5 py-1.5 text-center font-mono" style="width: 11%;">NISN</th>
+                    <th rowspan="2" class="border border-slate-300 px-2 py-1.5 text-left" style="width: 24%;">Nama Siswa</th>
+                    <th rowspan="2" class="border border-slate-300 px-1 py-1.5 text-center" style="width: 3.5%;">L/P</th>
                     <th :colspan="activeQuestionTypesList.length" class="border border-slate-300 px-2 py-1.5 bg-slate-200/90 text-teal-950 font-black tracking-wider text-[10.5px]">
                       Capaian Nilai per Bentuk Soal (Poin / Maks)
                     </th>
-                    <th rowspan="2" class="border border-slate-300 px-1 py-1.5 bg-slate-200/90 font-black text-slate-900 text-center tracking-wider text-[10.5px] leading-tight" style="width: 8%; min-width: 58px;">TOTAL NILAI</th>
-                    <th rowspan="2" class="border border-slate-300 px-1 py-1.5 bg-slate-100 font-black text-slate-800 text-center tracking-wider text-[10.5px]" style="width: 8%; min-width: 58px;">Keterangan</th>
+                    <th rowspan="2" class="border border-slate-300 px-1 py-1.5 bg-slate-200/90 font-black text-slate-900 text-center tracking-wider text-[10.5px] leading-tight" style="width: 8%;">TOTAL NILAI</th>
+                    <th rowspan="2" class="border border-slate-300 px-1 py-1.5 bg-slate-100 font-black text-slate-800 text-center tracking-wider text-[10.5px]" style="width: 8%;">Keterangan</th>
                   </tr>
                   <tr class="text-slate-700 font-bold text-center text-[10px]" style="background-color: #f8fafc;">
                     <th
                       v-for="typeObj in activeQuestionTypesList"
                       :key="typeObj.key"
                       class="border border-slate-300 px-1.5 py-1.5 text-center"
-                      :style="{ width: `${42 / (activeQuestionTypesList.length || 1)}%`, minWidth: '70px', backgroundColor: '#f8fafc' }"
+                      :style="{ width: `${42 / (activeQuestionTypesList.length || 1)}%`, backgroundColor: '#f8fafc' }"
                     >
                       <div class="font-extrabold text-slate-800 text-[10.5px] uppercase tracking-wide leading-tight">{{ typeObj.label }}</div>
-                      <div class="text-[9px] text-slate-500 font-semibold mt-0.5 whitespace-nowrap leading-tight">
+                      <div class="text-[9px] text-slate-500 font-semibold mt-0.5 leading-tight">
                         ({{ typeObj.count }} Soal &bull; Maks {{ typeObj.maxScore }})
                       </div>
                     </th>
@@ -477,7 +509,7 @@
                   >
                     <td class="border border-slate-300 px-1 py-1.5 text-center font-bold text-slate-500 align-middle">{{ idx + 1 }}</td>
                     <td class="border border-slate-300 px-1.5 py-1.5 text-center font-mono font-medium text-slate-700 align-middle text-[11px]">{{ student.nisn || '-' }}</td>
-                    <td class="border border-slate-300 px-2.5 py-1.5 font-bold text-slate-800 align-middle uppercase text-[11px] tracking-tight truncate" :title="student.name">{{ student.name }}</td>
+                    <td class="border border-slate-300 px-2 py-1.5 font-bold text-slate-800 align-middle uppercase text-[11px] tracking-tight break-words" :title="student.name">{{ student.name }}</td>
                     <td class="border border-slate-300 px-1 py-1.5 text-center font-bold text-slate-600 align-middle">{{ student.gender || '-' }}</td>
 
                     <td
@@ -1270,6 +1302,7 @@ const toast = useToast();
 
 const selectedPaperSize = ref('f4');
 const selectedGradeListPaperSize = ref('f4');
+const selectedGradeListOrientation = ref('landscape'); // 'portrait' atau 'landscape'
 const selectedAdjustedPaperSize = ref('f4');
 const selectedAdjustedOrientation = ref('portrait'); // 'portrait' atau 'landscape'
 const selectedAnalysisPaperSize = ref('f4');
@@ -1862,7 +1895,31 @@ function printGradeListDocument() {
   }
 
   const isF4 = selectedGradeListPaperSize.value === 'f4';
-  const paperTitle = isF4 ? 'F4 / Folio Lanskap' : 'A4 Lanskap';
+  const isPortrait = selectedGradeListOrientation.value === 'portrait';
+  const qCount = activeQuestionTypesList.value?.length || 0;
+  const isDensePortrait = isPortrait && qCount >= 4;
+
+  const pageSizeCss = isPortrait
+    ? (isF4 ? '215mm 330mm' : 'A4 portrait')
+    : (isF4 ? '330mm 215mm' : 'A4 landscape');
+  const pageMarginCss = isPortrait
+    ? (isF4 ? '8mm 8mm 8mm 8mm' : '8mm 7mm 8mm 7mm')
+    : (isF4 ? '7mm 8mm 7mm 8mm' : '6mm 7mm 6mm 7mm');
+  const paperTitle = (isF4 ? 'F4 / Folio' : 'A4') + (isPortrait ? ' Potret' : ' Lanskap');
+
+  const baseFont = isDensePortrait
+    ? (isF4 ? '8.5px' : '8px')
+    : (isPortrait ? (isF4 ? '9px' : '8.5px') : (isF4 ? '9.5px' : '8.5px'));
+  const tableFont = isDensePortrait
+    ? (isF4 ? '8px' : '7.5px')
+    : (isPortrait ? (isF4 ? '8.5px' : '8px') : (isF4 ? '9.5px' : '8.5px'));
+  const cellPad = isDensePortrait
+    ? (isF4 ? '2.5px 3px' : '2px 2px')
+    : (isPortrait ? (isF4 ? '3px 3.5px' : '2.5px 2.5px') : (isF4 ? '3px 4px' : '2.5px 3px'));
+  const logoSize = isPortrait ? (isF4 ? '64px' : '58px') : (isF4 ? '78px' : '68px');
+  const metaLabelWidth = isPortrait ? (isF4 ? '102px' : '94px') : (isF4 ? '120px' : '108px');
+  const kopTitleXl = isPortrait ? (isF4 ? '15.5px' : '14.5px') : (isF4 ? '17px' : '15px');
+  const kopTitle2Xl = isPortrait ? (isF4 ? '17px' : '15.5px') : (isF4 ? '19px' : '17px');
 
   printWindow.document.open();
   printWindow.document.write(`<!DOCTYPE html>
@@ -1872,8 +1929,8 @@ function printGradeListDocument() {
   <title>Analisis Capaian Nilai Asesmen (${paperTitle}) - ${props.exam?.title || 'Ujian'}</title>
   <style>
     @page {
-      size: ${isF4 ? '330mm 215mm' : 'A4 landscape'};
-      margin: ${isF4 ? '5mm 6mm 5mm 6mm' : '4mm 5mm 4mm 5mm'};
+      size: ${pageSizeCss};
+      margin: ${pageMarginCss};
     }
     * {
       box-sizing: border-box;
@@ -1886,7 +1943,7 @@ function printGradeListDocument() {
       color: #0f172a !important;
       margin: 0 !important;
       padding: 0 !important;
-      font-size: ${isF4 ? '9.5px' : '8.5px'};
+      font-size: ${baseFont};
       line-height: 1.25;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       width: 100% !important;
@@ -1901,83 +1958,114 @@ function printGradeListDocument() {
       border: none !important;
       background: #ffffff !important;
     }
-    .printable-recap-sheet > * + * {
-      margin-top: ${isF4 ? '10px' : '8px'} !important;
-    }
+    .printable-recap-sheet > * + *,
     .space-y-5 > * + * {
-      margin-top: ${isF4 ? '10px' : '8px'} !important;
+      margin-top: ${isPortrait ? '8px' : (isF4 ? '10px' : '8px')} !important;
     }
 
     /* Mencegah Konten Terpotong (Zero Clipping) */
     .overflow-x-auto, .overflow-auto, .overflow-hidden {
       overflow: visible !important;
     }
+    .shadow-sm, .shadow-md, .shadow-2xl {
+      box-shadow: none !important;
+    }
 
     /* Layout & Flexbox */
+    .block { display: block !important; }
+    .inline-block { display: inline-block !important; }
+    .inline-flex { display: inline-flex !important; }
     .flex { display: flex !important; }
+    .flex-col { flex-direction: column !important; }
     .items-center { align-items: center !important; }
     .items-baseline { align-items: baseline !important; }
     .justify-between { justify-content: space-between !important; }
     .justify-center { justify-content: center !important; }
-    .flex-1 { flex: 1 1 0% !important; }
+    .flex-1 { flex: 1 1 0% !important; min-width: 0 !important; }
     .flex-shrink-0 { flex-shrink: 0 !important; }
     .text-center { text-align: center !important; }
     .text-left { text-align: left !important; }
     .text-right { text-align: right !important; }
+    .align-middle { vertical-align: middle !important; }
+    .invisible { visibility: hidden !important; }
 
-    /* CSS Grid 2-Kolom Metadata */
+    /* CSS Grid Metadata, Statistik 4 Kolom, & Tanda Tangan */
     .grid { display: grid !important; }
     .grid-cols-2 {
       display: grid !important;
       grid-template-columns: 1fr 1fr !important;
     }
-    .gap-4 { gap: 16px !important; }
-    .gap-x-8 { column-gap: 28px !important; }
-    .gap-y-1\\.5 { row-gap: 5px !important; }
+    .sm\\:grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+    .gap-2\\.5 { gap: ${isPortrait ? '6px' : '10px'} !important; }
+    .gap-4 { gap: ${isPortrait ? '10px' : '16px'} !important; }
+    .gap-8 { gap: ${isPortrait ? '18px' : '28px'} !important; }
+    .gap-x-8 { column-gap: ${isPortrait ? '14px' : '26px'} !important; }
+    .gap-y-1\\.5 { row-gap: 4px !important; }
     .space-y-0\\.5 > * + * { margin-top: 2px !important; }
     .space-y-1 > * + * { margin-top: 3px !important; }
-    .space-y-1\\.5 > * + * { margin-top: 5px !important; }
+    .space-y-1\\.5 > * + * { margin-top: 4px !important; }
 
     /* Dimensi & Spasi */
     .w-full { width: 100% !important; }
-    .w-20 { width: ${isF4 ? '80px' : '70px'} !important; }
-    .h-20 { height: ${isF4 ? '80px' : '70px'} !important; }
-    .w-32 { width: ${isF4 ? '120px' : '108px'} !important; }
-    .mr-2 { margin-right: 6px !important; }
+    .w-18 { width: ${logoSize} !important; }
+    .h-18 { height: ${logoSize} !important; }
+    .w-20 { width: ${logoSize} !important; }
+    .h-20 { height: ${logoSize} !important; }
+    .w-32 { width: ${metaLabelWidth} !important; }
+    .mr-2 { margin-right: 5px !important; }
     .mt-0\\.5 { margin-top: 2px !important; }
+    .mt-1 { margin-top: 3px !important; }
     .mt-2 { margin-top: 6px !important; }
+    .mb-1 { margin-bottom: 3px !important; }
     .mb-2 { margin-bottom: 6px !important; }
-    .p-3, .p-3\\.5 { padding: ${isF4 ? '10px 14px' : '8px 10px'} !important; }
-    .px-2\\.5 { padding-left: 8px !important; padding-right: 8px !important; }
-    .py-0\\.5 { padding-top: 2px !important; padding-bottom: 2px !important; }
+    .p-2\\.5 { padding: ${isPortrait ? '6px 8px' : '8px 10px'} !important; }
+    .p-3, .p-3\\.5 { padding: ${isPortrait ? '7px 10px' : (isF4 ? '9px 13px' : '8px 10px')} !important; }
+    .px-1 { padding-left: 3px !important; padding-right: 3px !important; }
+    .px-1\\.5 { padding-left: 4px !important; padding-right: 4px !important; }
+    .px-2 { padding-left: 6px !important; padding-right: 6px !important; }
+    .px-2\\.5 { padding-left: 7px !important; padding-right: 7px !important; }
+    .px-4 { padding-left: 12px !important; padding-right: 12px !important; }
+    .py-0\\.5 { padding-top: 1.5px !important; padding-bottom: 1.5px !important; }
+    .py-1\\.5 { padding-top: 4px !important; padding-bottom: 4px !important; }
+    .py-8 { padding-top: 18px !important; padding-bottom: 18px !important; }
     .pb-0\\.5 { padding-bottom: 2px !important; }
+    .pt-6 { padding-top: ${isPortrait ? '14px' : '18px'} !important; }
 
     /* Border & Garis Kop */
     .border { border: 1px solid #cbd5e1 !important; }
     .border-b { border-bottom: 1px solid #0f172a !important; }
     .border-b-2 { border-bottom: 2px solid #0f172a !important; }
+    .border-slate-200 { border-color: #e2e8f0 !important; }
     .border-slate-300 { border-color: #cbd5e1 !important; }
     .border-slate-900 { border-color: #0f172a !important; }
     .border-emerald-300 { border-color: #6ee7b7 !important; }
+    .border-rose-300 { border-color: #fda4af !important; }
     .rounded-xl { border-radius: 8px !important; }
     .rounded-lg { border-radius: 6px !important; }
+    .rounded-2xl { border-radius: 10px !important; }
     .rounded { border-radius: 4px !important; }
-    .inline-block { display: inline-block !important; }
 
     /* Background & Warna */
     .bg-white { background-color: #ffffff !important; }
     .bg-slate-50\\/80, .bg-slate-50 { background-color: #f8fafc !important; }
-    .bg-slate-100 { background-color: #f1f5f9 !important; }
-    .bg-slate-200\\/90 { background-color: rgba(226, 232, 240, 0.9) !important; }
+    .bg-slate-100, .bg-slate-100\\/60 { background-color: #f1f5f9 !important; }
+    .bg-slate-200\\/90 { background-color: #e2e8f0 !important; }
     .bg-emerald-50 { background-color: #ecfdf5 !important; }
+    .bg-rose-50 { background-color: #fff1f2 !important; }
     .bg-teal-800 { background-color: #115e59 !important; }
     .text-white { color: #ffffff !important; }
+    .text-slate-400 { color: #94a3b8 !important; }
     .text-slate-500 { color: #64748b !important; }
     .text-slate-600 { color: #475569 !important; }
     .text-slate-700 { color: #334155 !important; }
     .text-slate-800 { color: #1e293b !important; }
     .text-slate-900 { color: #0f172a !important; }
+    .text-emerald-700 { color: #047857 !important; }
     .text-emerald-800 { color: #065f46 !important; }
+    .text-rose-600 { color: #e11d48 !important; }
+    .text-rose-700 { color: #be123c !important; }
     .text-teal-950 { color: #042f2e !important; }
 
     /* Tipografi */
@@ -1985,26 +2073,35 @@ function printGradeListDocument() {
     .font-bold { font-weight: 700 !important; }
     .font-semibold { font-weight: 600 !important; }
     .font-medium { font-weight: 500 !important; }
+    .italic { font-style: italic !important; }
+    .underline { text-decoration: underline !important; }
     .uppercase { text-transform: uppercase !important; }
-    .tracking-wide { letter-spacing: 0.025em !important; }
-    .tracking-wider { letter-spacing: 0.05em !important; }
-    .tracking-widest { letter-spacing: 0.1em !important; }
+    .leading-none { line-height: 1 !important; }
+    .leading-tight { line-height: 1.2 !important; }
+    .tracking-tight { letter-spacing: -0.01em !important; }
+    .tracking-wide { letter-spacing: 0.02em !important; }
+    .tracking-wider { letter-spacing: 0.04em !important; }
+    .tracking-widest { letter-spacing: 0.08em !important; }
     .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important; }
 
-    .text-\\[10px\\] { font-size: ${isF4 ? '10px' : '8.5px'} !important; }
-    .text-\\[10\\.5px\\] { font-size: ${isF4 ? '10.5px' : '9px'} !important; }
-    .text-\\[11px\\] { font-size: ${isF4 ? '11px' : '9.5px'} !important; }
-    .text-xs { font-size: ${isF4 ? '9.5px' : '8.5px'} !important; }
-    .text-sm { font-size: ${isF4 ? '11px' : '9.5px'} !important; }
-    .text-base { font-size: ${isF4 ? '12.5px' : '11px'} !important; }
-    .text-xl { font-size: ${isF4 ? '17px' : '15px'} !important; }
-    .text-2xl { font-size: ${isF4 ? '19px' : '17px'} !important; }
+    .text-\\[9px\\] { font-size: ${isPortrait ? '7.5px' : (isF4 ? '9px' : '8px')} !important; }
+    .text-\\[9\\.5px\\] { font-size: ${isPortrait ? '7.5px' : (isF4 ? '9px' : '8px')} !important; }
+    .text-\\[10px\\] { font-size: ${isPortrait ? '8px' : (isF4 ? '9.5px' : '8.5px')} !important; }
+    .text-\\[10\\.5px\\] { font-size: ${isPortrait ? '8.5px' : (isF4 ? '10px' : '8.5px')} !important; }
+    .text-\\[11px\\] { font-size: ${isPortrait ? '8.5px' : (isF4 ? '10.5px' : '9px')} !important; }
+    .text-\\[13px\\] { font-size: ${isPortrait ? '10px' : (isF4 ? '12px' : '10.5px')} !important; }
+    .text-xs { font-size: ${baseFont} !important; }
+    .text-sm { font-size: ${isPortrait ? '9.5px' : (isF4 ? '11px' : '9.5px')} !important; }
+    .text-base { font-size: ${isPortrait ? '11px' : (isF4 ? '12.5px' : '11px')} !important; }
+    .text-xl { font-size: ${kopTitleXl} !important; }
+    .text-2xl { font-size: ${kopTitle2Xl} !important; }
 
-    /* Tabel Daftar Nilai Presisi Tanpa Terpotong */
+    /* Tabel Daftar Nilai Presisi Tanpa Terpotong (Potret & Lanskap, A4 & F4) */
     table {
       width: 100% !important;
       max-width: 100% !important;
       border-collapse: collapse !important;
+      table-layout: auto !important;
       margin-top: 4px;
       display: table !important;
     }
@@ -2023,16 +2120,30 @@ function printGradeListDocument() {
       display: table-cell !important;
       border: 1px solid #334155 !important;
       vertical-align: middle !important;
-      padding: ${isF4 ? '3px 4px' : '2px 2.5px'} !important;
+      padding: ${cellPad} !important;
       color: #0f172a !important;
-      font-size: ${isF4 ? '9.5px' : '8.5px'} !important;
+      font-size: ${tableFont} !important;
       line-height: 1.2 !important;
+      min-width: 0 !important;
+      white-space: normal !important;
+      overflow-wrap: break-word !important;
+      word-break: break-word !important;
+    }
+    td.truncate, .break-words {
+      white-space: normal !important;
+      overflow: visible !important;
+      text-overflow: clip !important;
+      overflow-wrap: break-word !important;
+    }
+    td span.inline-flex {
+      white-space: nowrap !important;
+      padding: ${isPortrait ? '1.5px 4px' : '2px 6px'} !important;
     }
     thead th {
       background-color: #f1f5f9 !important;
       font-weight: 900 !important;
       color: #0f172a !important;
-      font-size: ${isF4 ? '9.5px' : '8.5px'} !important;
+      font-size: ${tableFont} !important;
     }
     .break-inside-avoid {
       page-break-inside: avoid !important;
@@ -2043,9 +2154,10 @@ function printGradeListDocument() {
       height: auto;
       object-fit: contain;
     }
-    .signature-box {
-      height: 45px !important;
-      min-height: 45px !important;
+    .signature-box,
+    .printable-recap-sheet div[style*="min-height: 55px"] {
+      height: ${isPortrait ? '42px' : '46px'} !important;
+      min-height: ${isPortrait ? '42px' : '46px'} !important;
     }
   </style>
 </head>
@@ -2940,16 +3052,19 @@ async function exportGradeListToWord() {
     logoImgHtml = `<div style="width: 70px; height: 70px; line-height: 70px; text-align: center; background-color: #000000; color: #ffffff; font-weight: 900; font-size: 16pt; border-radius: 6px;">MTS</div>`;
   }
 
+  const isF4 = selectedGradeListPaperSize.value === 'f4';
+  const isPortrait = selectedGradeListOrientation.value === 'portrait';
   const qTypes = activeQuestionTypesList.value || [];
   let thQTypes = '';
   let thQTypesSub = '';
 
   if (qTypes.length > 0) {
-    thQTypes = `<th colspan="${qTypes.length}" style="border: 1pt solid #000000; padding: 5pt 3pt; background-color: #cbd5e1; color: #000000; font-weight: 900; font-size: 8.5pt; text-align: center;">CAPAIAN NILAI PER BENTUK SOAL (POIN / MAKS)</th>`;
+    const colPct = Math.max(8, Math.floor(42 / qTypes.length));
+    thQTypes = `<th colspan="${qTypes.length}" style="border: 1pt solid #000000; padding: 4pt 3pt; background-color: #cbd5e1; color: #000000; font-weight: 900; font-size: ${isPortrait ? '7.5pt' : '8.5pt'}; text-align: center;">CAPAIAN NILAI PER BENTUK SOAL (POIN / MAKS)</th>`;
     thQTypesSub = qTypes.map(t => `
-      <th style="border: 1pt solid #000000; padding: 4.5pt 3pt; background-color: #f1f5f9; text-align: center; font-size: 8pt; min-width: 85pt; width: 85pt;">
+      <th width="${colPct}%" style="border: 1pt solid #000000; padding: ${isPortrait ? '3pt 2pt' : '4pt 3pt'}; background-color: #f1f5f9; text-align: center; font-size: ${isPortrait ? '7pt' : '8pt'};">
         <div style="font-weight: 900; color: #000000; text-transform: uppercase;">${t.label}</div>
-        <div style="font-size: 7.5pt; color: #475569; font-weight: bold; white-space: nowrap;">(${t.count} Soal • Maks ${t.maxScore})</div>
+        <div style="font-size: ${isPortrait ? '6.5pt' : '7.5pt'}; color: #475569; font-weight: bold;">(${t.count} Soal • Maks ${t.maxScore})</div>
       </th>
     `).join('');
   }
@@ -2997,10 +3112,14 @@ async function exportGradeListToWord() {
     }).join('');
   }
 
-  const isF4 = selectedGradeListPaperSize.value === 'f4';
-  const paperTag = isF4 ? 'F4' : 'A4';
-  const wordPageWidth = isF4 ? '330mm' : '297mm';
-  const wordPageHeight = isF4 ? '215mm' : '210mm';
+  const paperTag = `${isF4 ? 'F4' : 'A4'}_${isPortrait ? 'Potret' : 'Lanskap'}`;
+  const paperLabel = `${isF4 ? 'F4 / Folio' : 'A4'} ${isPortrait ? 'Potret' : 'Lanskap'}`;
+  const wordPageWidth = isPortrait
+    ? (isF4 ? '215mm' : '210mm')
+    : (isF4 ? '330mm' : '297mm');
+  const wordPageHeight = isPortrait
+    ? (isF4 ? '330mm' : '297mm')
+    : (isF4 ? '215mm' : '210mm');
 
   const wordHtml = `
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -3008,7 +3127,7 @@ async function exportGradeListToWord() {
       xmlns="http://www.w3.org/TR/REC-html40">
 <head>
   <meta charset="utf-8">
-  <title>Analisis Capaian Nilai Asesmen (${paperTag}) - ${props.exam.title || 'Ujian'}</title>
+  <title>Analisis Capaian Nilai Asesmen (${paperLabel}) - ${props.exam.title || 'Ujian'}</title>
   <!--[if gte mso 9]>
   <xml>
     <w:WordDocument>
@@ -3021,8 +3140,8 @@ async function exportGradeListToWord() {
   <style>
     @page Section1 {
       size: ${wordPageWidth} ${wordPageHeight};
-      mso-page-orientation: landscape;
-      margin: 10mm 10mm 10mm 10mm;
+      mso-page-orientation: ${isPortrait ? 'portrait' : 'landscape'};
+      margin: ${isPortrait ? '8mm 8mm 8mm 8mm' : '8mm 10mm 8mm 10mm'};
       mso-header-margin: 0mm;
       mso-footer-margin: 0mm;
       mso-paper-source: 0;
@@ -3030,7 +3149,7 @@ async function exportGradeListToWord() {
     div.Section1 { page: Section1; }
     body {
       font-family: Arial, sans-serif;
-      font-size: 8.5pt;
+      font-size: ${isPortrait ? '7.5pt' : '8.5pt'};
       color: #000000;
       line-height: 1.25;
       background-color: #ffffff;
@@ -3206,7 +3325,7 @@ async function exportGradeListToWord() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    toast.success(`Lembar analisis capaian nilai format ${paperTag} berhasil diunduh ke Word (.doc)`);
+    toast.success(`Lembar analisis capaian nilai format ${paperLabel} berhasil diunduh ke Word (.doc)`);
   } catch (err) {
     console.error('Word export error:', err);
     toast.error('Gagal mengunduh file Word.');
