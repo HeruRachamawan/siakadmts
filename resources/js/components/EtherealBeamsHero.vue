@@ -155,67 +155,79 @@
         <div
           v-else
           :key="'hero-promo-slide-' + currentSlide.id"
-          class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
+          class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch"
         >
-          <!-- LEFT COLUMN: Promo Badge, Headline, Highlight Copy & CTA (Proporsional dengan Brosur) -->
-          <div class="lg:col-span-7 text-left space-y-5">
-            <div class="hero-stagger-1 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/50 text-amber-200 text-xs font-bold shadow-xs">
-              <Megaphone class="w-3.5 h-3.5 text-amber-300 animate-pulse" />
-              <span class="tracking-wider uppercase text-[11px] font-black text-amber-200">
-                {{ currentSlide.badge_text || `PPDB ONLINE T.A. ${activeAcademicYearText}` }}
-              </span>
+          <!-- LEFT COLUMN: Promo Header, Structured Info Card & CTA (Tinggi Seimbang dengan Brosur) -->
+          <div class="lg:col-span-7 flex flex-col justify-between gap-6 py-1 text-left">
+            <!-- Bagian Atas: Badge, Judul & Keterangan Pembuka -->
+            <div class="space-y-4">
+              <div class="hero-stagger-1 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/50 text-amber-200 text-xs font-bold shadow-xs">
+                <Megaphone class="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                <span class="tracking-wider uppercase text-[11px] font-black text-amber-200">
+                  {{ currentSlide.badge_text || `PPDB ONLINE T.A. ${activeAcademicYearText}` }}
+                </span>
+              </div>
+
+              <div class="hero-stagger-2 space-y-3">
+                <h1 class="text-3xl sm:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-white tracking-tight leading-[1.14] font-lexend whitespace-pre-line">
+                  {{ currentSlide.title }}
+                </h1>
+                <p
+                  v-if="promoLeadText"
+                  class="text-sm sm:text-lg text-emerald-100/90 max-w-2xl font-medium leading-relaxed whitespace-pre-line"
+                >
+                  {{ promoLeadText }}
+                </p>
+              </div>
             </div>
 
-            <div class="hero-stagger-2 space-y-3.5">
-              <h1 class="text-3xl sm:text-4xl lg:text-[2.75rem] font-black text-white tracking-tight leading-[1.16] font-lexend whitespace-pre-line">
-                {{ currentSlide.title }}
-              </h1>
-              <p
-                v-if="promoLeadText"
-                class="text-sm sm:text-lg text-emerald-100/90 max-w-2xl font-medium leading-relaxed whitespace-pre-line"
-              >
-                {{ promoLeadText }}
-              </p>
-            </div>
-
-            <!-- Poin Sorotan Promo & Info Madrasah agar Seimbang & Selaras dengan Brosur -->
-            <div
-              v-if="promoHighlightItems.length"
-              class="hero-stagger-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-2xl"
-            >
+            <!-- Bagian Tengah: Kartu Ringkasan Promo & Info Madrasah (Menyeimbangkan Tinggi Brosur) -->
+            <div class="hero-stagger-3 bg-gradient-to-b from-emerald-900/40 to-emerald-950/80 rounded-3xl border border-emerald-700/60 p-4 sm:p-5 shadow-xl space-y-4 max-w-2xl">
+              <!-- Poin Sorotan Promo dari Keterangan Admin -->
               <div
-                v-for="(item, hIdx) in promoHighlightItems"
-                :key="'promo-hl-' + hIdx"
-                class="flex items-start gap-2.5 p-3 rounded-xl border text-xs sm:text-[13px] leading-snug backdrop-blur-xs"
-                :class="hIdx === 0
-                  ? (promoHighlightItems.length % 2 === 1
-                    ? 'bg-amber-400/10 border-amber-400/40 text-amber-100 font-semibold sm:col-span-2'
-                    : 'bg-amber-400/10 border-amber-400/40 text-amber-100 font-semibold')
-                  : 'bg-emerald-950/65 border-emerald-800/70 text-emerald-100/90 font-medium'"
+                v-if="promoHighlightItems.length"
+                class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
               >
-                <Sparkles v-if="hIdx === 0" class="w-4 h-4 text-amber-300 flex-shrink-0 mt-0.5" />
-                <Check v-else class="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-                <span>{{ item }}</span>
+                <div
+                  v-for="(item, hIdx) in promoHighlightItems"
+                  :key="'promo-hl-' + hIdx"
+                  class="flex items-start gap-2.5 p-3 rounded-2xl border text-xs sm:text-[13px] leading-snug"
+                  :class="hIdx === 0
+                    ? (promoHighlightItems.length % 2 === 1
+                      ? 'bg-amber-400/15 border-amber-400/50 text-amber-100 font-bold sm:col-span-2'
+                      : 'bg-amber-400/15 border-amber-400/50 text-amber-100 font-bold')
+                    : 'bg-emerald-950/75 border-emerald-800/70 text-emerald-100 font-medium'"
+                >
+                  <Sparkles v-if="hIdx === 0" class="w-4 h-4 text-amber-300 flex-shrink-0 mt-0.5" />
+                  <Check v-else class="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                  <span>{{ item }}</span>
+                </div>
+              </div>
+
+              <!-- Ringkasan Kualitas Madrasah & Lokasi -->
+              <div class="grid grid-cols-3 gap-2.5 text-center">
+                <div class="bg-emerald-950/80 rounded-2xl border border-emerald-800/60 px-2.5 py-3">
+                  <p class="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Status</p>
+                  <p class="text-sm sm:text-base font-black text-white font-lexend mt-0.5 truncate">{{ settings.school_accreditation || 'Terakreditasi A' }}</p>
+                </div>
+                <div class="bg-emerald-950/80 rounded-2xl border border-emerald-800/60 px-2.5 py-3">
+                  <p class="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Dewan Guru</p>
+                  <p class="text-sm sm:text-base font-black text-white font-lexend mt-0.5">{{ animatedStats.teachers }} Pendidik</p>
+                </div>
+                <div class="bg-emerald-950/80 rounded-2xl border border-emerald-800/60 px-2.5 py-3">
+                  <p class="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Rombel</p>
+                  <p class="text-sm sm:text-base font-black text-white font-lexend mt-0.5">{{ animatedStats.classes }} Kelas</p>
+                </div>
+              </div>
+
+              <div class="flex items-start gap-2.5 text-xs text-emerald-100/85 bg-emerald-950/60 rounded-2xl border border-emerald-800/60 px-3.5 py-2.5">
+                <MapPin class="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <span class="leading-relaxed">{{ currentAddress }}</span>
               </div>
             </div>
 
-            <!-- Info Cepat Tambahan (Selaras dengan Identitas Sekolah & Pendaftaran) -->
-            <div class="hero-stagger-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-2xl">
-              <div class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-950/60 border border-emerald-800/60 text-emerald-100 text-xs">
-                <GraduationCap class="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span class="font-medium truncate">{{ accreditationText }}</span>
-              </div>
-              <div class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-950/60 border border-emerald-800/60 text-emerald-100 text-xs">
-                <BookOpen class="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span class="font-medium truncate">Pendaftaran Online Resmi</span>
-              </div>
-              <div class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-950/60 border border-emerald-800/60 text-emerald-100 text-xs">
-                <MapPin class="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span class="font-medium truncate">{{ settings.app_name || 'MTs Al - Hasanah' }}</span>
-              </div>
-            </div>
-
-            <div class="hero-stagger-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1 flex-wrap">
+            <!-- Bagian Bawah: Tombol Aksi Sejajar Bawah Brosur -->
+            <div class="hero-stagger-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-wrap">
               <component
                 :is="isInternalRoute(currentSlide.cta_url) ? 'RouterLink' : 'a'"
                 v-if="currentSlide.cta_text || currentSlide.cta_url"
@@ -237,7 +249,7 @@
                 class="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-900/70 hover:bg-emerald-800/90 text-white border border-emerald-600/60 transition-all duration-200 active:scale-95 cursor-pointer"
               >
                 <ZoomIn class="w-4 h-4 text-emerald-300" />
-                <span>Zoom</span>
+                <span>Zoom Brosur</span>
               </button>
 
               <a
@@ -247,7 +259,7 @@
                 class="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-950/70 hover:bg-emerald-900 text-emerald-200 border border-emerald-700/60 transition-all duration-200 active:scale-95 cursor-pointer"
               >
                 <Download class="w-4 h-4 text-emerald-300" />
-                <span>Unduh</span>
+                <span>Unduh Brosur</span>
               </a>
             </div>
           </div>
