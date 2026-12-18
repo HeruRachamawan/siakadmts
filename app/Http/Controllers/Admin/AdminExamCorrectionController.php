@@ -432,14 +432,19 @@ class AdminExamCorrectionController extends Controller
             'exam_ids.*' => 'integer|exists:exam_packages,id',
             'report_types' => 'nullable|array',
             'report_types.*' => 'string|in:grade_list,adjusted,analysis,recap',
+            'include_profile' => 'nullable|boolean',
         ]);
 
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(180);
+
         $reports = $reportService->buildBatchReports($validated['exam_ids']);
+        $includeProfile = !array_key_exists('include_profile', $validated) || (bool) $validated['include_profile'];
 
         return response()->json([
             'status' => 'success',
             'data' => [
-                'school_profile' => $reportService->getSchoolProfile(),
+                'school_profile' => $includeProfile ? $reportService->getSchoolProfile() : null,
                 'reports' => $reports,
             ],
         ]);

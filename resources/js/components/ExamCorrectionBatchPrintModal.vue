@@ -319,7 +319,7 @@
             >
               <Loader2 v-if="printingLoading" class="w-4 h-4 animate-spin text-emerald-400" />
               <Printer v-else class="w-4 h-4 text-emerald-400" />
-              <span>{{ printingLoading ? 'Menyiapkan Cetak...' : 'Cetak Semua ke Printer' }}</span>
+              <span>{{ printingLoading ? (progressLabel || 'Menyiapkan Cetak...') : 'Cetak Semua ke Printer' }}</span>
             </button>
 
             <!-- MENU 2 TERPISAH: SIMPAN FILE PDF LANGSUNG -->
@@ -333,7 +333,7 @@
               <Loader2 v-if="pdfLoading" class="w-4 h-4 animate-spin text-white" />
               <FileDown v-else class="w-4 h-4 text-amber-300" />
               <span>
-                {{ pdfLoading ? 'Membuat File PDF...' : `Simpan PDF (${paperSize.toUpperCase()} ${orientation === 'portrait' ? 'Potret' : 'Lanskap'})` }}
+                {{ pdfLoading ? (progressLabel || 'Membuat File PDF...') : `Simpan PDF (${paperSize.toUpperCase()} ${orientation === 'portrait' ? 'Potret' : 'Lanskap'})` }}
               </span>
             </button>
           </div>
@@ -345,9 +345,9 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import axios from 'axios';
 import { api } from '../api';
 import { useToast } from '../composables/useToast';
+import { generateBatchExamPdf } from '../utils/batchExamPdfGenerator';
 import {
   Layers,
   X,
@@ -397,6 +397,7 @@ const orientation = ref(localStorage.getItem('kurikulum_batch_orientation') || '
 
 const printingLoading = ref(false);
 const pdfLoading = ref(false);
+const progressLabel = ref('');
 
 const reportTypeOptions = [
   {
@@ -908,24 +909,93 @@ function buildBatchSheetHtml(rep, rtype, schoolProfile, isPortrait, isLastSheet,
   `;
 }
 
-async function handleBatchPrint() {
-  if (!selectedExamIds.value.length || !selectedReportTypes.value.length) return;
-  printingLoading.value = true;
-  try {
+async function fetchBatchReportsChunked(examIds, reportTypes, onProgress) {
+  const chunkSize = 12;
+  const allReports = [];
+  let schoolProfile = null;
+  const total = examIds.length;
+
+  for (let start = 0; start < total; start += chunkSize) {
+    const chunkIds = examIds.slice(start, start + chunkSize);
     const res = await api.post('/admin/exam-corrections/batch-data', {
-      exam_ids: selectedExamIds.value,
-      report_types: selectedReportTypes.value
-    }, { hideLoading: true });
+      exam_ids: chunkIds,
+      report_types: reportTypes,
+      include_profile: start === 0
+    }, { hideLoading: true, timeout: 60000 });
 
     const payload = res?.data || res || {};
-    const reports = payload.reports || [];
-    const schoolProfile = payload.school_profile || {};
+    if (start === 0 && payload.school_profile) {
+      schoolProfile = payload.school_profile;
+    }
+    if (Array.isArray(payload.reports)) {
+      allReports.push(...payload.reports);
+    }
+    if (typeof onProgress === 'function') {
+      onProgress(Math.min(total, start + chunkIds.length), total);
+    }
+  }
+
+  allReports.sort((a, b) => {
+    const sCmp = String(a.exam?.subject?.name || '').localeCompare(String(b.exam?.subject?.name || ''), 'id');
+    if (sCmp !== 0) return sCmp;
+    return String(a.exam?.class_room?.name || '').localeCompare(String(b.exam?.class_room?.name || ''), 'id', { numeric: true });
+  });
+
+  return { schoolProfile: schoolProfile || {}, reports: allReports };
+}
+
+function buildPdfFilename() {
+  const typeTags = {
+    grade_list: 'DaftarNilai',
+    adjusted: 'NilaiJadi',
+    analysis: 'AnalisisGrafik',
+    recap: 'NilaiAsli'
+  };
+  const typesLabel = selectedReportTypes.value.map((t) => typeTags[t] || t).join('_') || 'Koreksi';
+  const paperTag = `${paperSize.value.toUpperCase()}_${orientation.value === 'portrait' ? 'Potret' : 'Lanskap'}`;
+  const scopeLabel = buildScopeLabel();
+  return `Koreksi_${typesLabel}_${scopeLabel}_${paperTag}.pdf`;
+}
+
+async function handleBatchPrint() {
+  if (!selectedExamIds.value.length || !selectedReportTypes.value.length) return;
+
+  // Buka popup SECARA SINKRON sebelum async API agar tidak diblokir Chrome/Edge
+  const printWindow = window.open('', '_blank', 'width=1240,height=880');
+  if (!printWindow) {
+    toast.error('Popup diblokir browser. Klik ikon popup di bilah alamat browser lalu izinkan, lalu klik Cetak lagi.');
+    return;
+  }
+
+  printingLoading.value = true;
+  progressLabel.value = `Memuat 0/${selectedExamIds.value.length} paket...`;
+
+  printWindow.document.open();
+  printWindow.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Menyiapkan Cetak Massal...</title><style>body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:95vh;margin:0;background:#f8fafc;color:#0f172a;} .box{background:#fff;border:1px solid #cbd5e1;border-radius:16px;padding:28px 36px;text-align:center;box-shadow:0 10px 25px rgba(0,0,0,.08);} .ttl{font-weight:800;font-size:16px;margin-bottom:8px;} .sub{font-size:13px;color:#475569;}</style></head><body><div class="box"><div class="ttl">Sedang Menyiapkan Dokumen Cetak Massal...</div><div id="prog" class="sub">Mengambil data ${selectedExamIds.value.length} paket ujian...</div></div></body></html>`);
+  printWindow.document.close();
+
+  try {
+    const { schoolProfile, reports } = await fetchBatchReportsChunked(
+      selectedExamIds.value,
+      selectedReportTypes.value,
+      (done, total) => {
+        progressLabel.value = `Memuat ${done}/${total} paket...`;
+        try {
+          const el = printWindow.document.getElementById('prog');
+          if (el) el.textContent = `Mengambil data ${done} dari ${total} paket ujian...`;
+        } catch {
+          // ignore if user closed popup
+        }
+      }
+    );
 
     if (!reports.length) {
+      printWindow.close();
       toast.error('Tidak ada data ujian yang ditemukan untuk dicetak.');
       return;
     }
 
+    progressLabel.value = 'Menyusun halaman cetak...';
     const isF4 = paperSize.value === 'f4';
     const isPortrait = orientation.value === 'portrait';
     const pageSizeCss = isPortrait
@@ -951,12 +1021,6 @@ async function handleBatchPrint() {
     const sheetsHtml = sheets
       .map((s, idx) => buildBatchSheetHtml(s.rep, s.rtype, schoolProfile, isPortrait, idx === sheets.length - 1, printedDate))
       .join('\n');
-
-    const printWindow = window.open('', '_blank', 'width=1240,height=880');
-    if (!printWindow) {
-      toast.error('Popup diblokir browser. Izinkan popup untuk mencetak massal.');
-      return;
-    }
 
     const baseFont = isPortrait ? (isF4 ? '8.5px' : '8px') : (isF4 ? '9.5px' : '8.5px');
     const tableFont = isPortrait ? (isF4 ? '8px' : '7.5px') : (isF4 ? '9px' : '8.2px');
@@ -1047,60 +1111,59 @@ async function handleBatchPrint() {
     printWindow.document.close();
     printWindow.focus();
     setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 550);
+      try {
+        printWindow.print();
+      } catch (e) {
+        console.error('Print trigger failed:', e);
+      }
+    }, 650);
   } catch (err) {
     console.error('Batch print error:', err);
+    try { printWindow.close(); } catch {}
     toast.error(err?.response?.data?.message || 'Gagal menyiapkan dokumen cetak massal.');
   } finally {
     printingLoading.value = false;
+    progressLabel.value = '';
   }
 }
 
 async function handleBatchDownloadPdf() {
   if (!selectedExamIds.value.length || !selectedReportTypes.value.length) return;
   pdfLoading.value = true;
-  toast.info('Sedang menyusun file PDF seluruh mata pelajaran...');
+  progressLabel.value = `Memuat 0/${selectedExamIds.value.length} paket...`;
   try {
-    const response = await axios.post(
-      '/admin/exam-corrections/batch-pdf',
-      {
-        exam_ids: selectedExamIds.value,
-        report_types: selectedReportTypes.value,
-        paper_size: paperSize.value,
-        orientation: orientation.value,
-        scope_label: buildScopeLabel()
-      },
-      {
-        responseType: 'blob',
-        hideLoading: true,
-        timeout: 180000
+    const { schoolProfile, reports } = await fetchBatchReportsChunked(
+      selectedExamIds.value,
+      selectedReportTypes.value,
+      (done, total) => {
+        progressLabel.value = `Memuat data ${done}/${total}...`;
       }
     );
 
-    const blob = new Blob([response.data], { type: 'application/pdf' });
-    const disposition = response.headers?.['content-disposition'] || '';
-    const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
-    const filename = match && match[1]
-      ? match[1].replace(/['"]/g, '').trim()
-      : `Koreksi_Seluruh_Mapel_${paperSize.value.toUpperCase()}_${orientation.value}.pdf`;
+    if (!reports.length) {
+      toast.error('Tidak ada data ujian yang ditemukan untuk dijadikan PDF.');
+      return;
+    }
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    await generateBatchExamPdf({
+      reports,
+      reportTypes: selectedReportTypes.value,
+      schoolProfile,
+      paperSize: paperSize.value,
+      orientation: orientation.value,
+      filename: buildPdfFilename(),
+      onProgress: (cur, total) => {
+        progressLabel.value = `Menyusun PDF ${cur}/${total}...`;
+      }
+    });
 
     toast.success(`File PDF (${paperSize.value.toUpperCase()} ${orientation.value === 'portrait' ? 'Potret' : 'Lanskap'}) berhasil diunduh!`);
   } catch (err) {
     console.error('Batch PDF download error:', err);
-    toast.error('Gagal mengunduh file PDF gabungan. Coba kurangi jumlah mapel atau coba lagi.');
+    toast.error(err?.response?.data?.message || 'Gagal membuat file PDF gabungan. Coba pilih lebih sedikit paket atau coba lagi.');
   } finally {
     pdfLoading.value = false;
+    progressLabel.value = '';
   }
 }
 </script>

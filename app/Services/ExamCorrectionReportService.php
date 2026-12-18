@@ -224,20 +224,10 @@ class ExamCorrectionReportService
             $studentsData[] = [
                 'id' => $student->id,
                 'nisn' => $student->nisn,
-                'nis' => $student->nis,
                 'name' => $student->full_name ?? $student->name ?? '-',
-                'origin_class_name' => $student->classRoom?->name ?? '-',
                 'gender' => $student->gender,
-                'submission_id' => $sub?->id,
-                'student_answers' => $studentAnswers,
-                'essay_scores' => $essayScores,
-                'correct_pg_count' => $sub ? (int) $sub->correct_pg_count : 0,
-                'wrong_pg_count' => $sub ? (int) $sub->wrong_pg_count : 0,
-                'pg_score' => $sub ? $sub->pg_score : 0,
-                'essay_score' => $sub ? $sub->essay_score : 0,
                 'total_score' => $totalScore,
                 'remedial_score' => $remedialScore,
-                'is_passed' => $sub ? (bool) $sub->is_passed : false,
                 'has_submitted' => $hasSubmitted,
                 'type_scores' => $typeScores,
                 'final_grade' => is_numeric($finalGrade) ? $this->formatNumeric((float) $finalGrade) : '-',
@@ -280,15 +270,35 @@ class ExamCorrectionReportService
 
         $analysisData = $this->buildAnalysisData($exam, $questions, $submissions);
 
-        $examArr = $exam->toArray();
-        $examArr['exam_type_full'] = self::EXAM_TYPE_LABELS[$exam->exam_type] ?? 'Asesmen Pembelajaran';
-        $examArr['semester_label'] = $this->formatSemester($exam->semester ?? $exam->academicYear?->semester);
-        $examArr['academic_year_label'] = $exam->academicYear?->year ?? $exam->academicYear?->name ?? '2026/2027';
+        $examPayload = [
+            'id' => $exam->id,
+            'title' => $exam->title,
+            'exam_type' => $exam->exam_type,
+            'exam_type_full' => self::EXAM_TYPE_LABELS[$exam->exam_type] ?? 'Asesmen Pembelajaran',
+            'semester_label' => $this->formatSemester($exam->semester ?? $exam->academicYear?->semester),
+            'academic_year_label' => $exam->academicYear?->year ?? $exam->academicYear?->name ?? '2026/2027',
+            'kkm' => $exam->kkm,
+            'pg_weight' => $exam->pg_weight,
+            'essay_weight' => $exam->essay_weight,
+            'total_questions' => $exam->total_questions,
+            'subject' => ['name' => $exam->subject?->name ?? '-'],
+            'class_room' => ['name' => $exam->classRoom?->name ?? '-'],
+            'teacher' => [
+                'full_name' => $exam->teacher?->full_name ?? $exam->teacher?->name ?? '-',
+                'name' => $exam->teacher?->name ?? '-',
+            ],
+        ];
+
+        $compactTypes = array_map(fn ($item) => [
+            'key' => $item['key'],
+            'label' => $item['label'],
+            'count' => $item['count'],
+            'max_score' => $item['max_score'],
+        ], $questionTypes);
 
         return [
-            'exam' => $examArr,
-            'questions' => $questions->values()->toArray(),
-            'question_types' => $questionTypes,
+            'exam' => $examPayload,
+            'question_types' => $compactTypes,
             'students' => $studentsData,
             'stats' => $stats,
             'adjusted_stats' => $adjustedStats,
