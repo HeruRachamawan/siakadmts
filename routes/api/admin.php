@@ -149,6 +149,8 @@ Route::middleware(['auth:sanctum', 'role:admin,operator,kurikulum,kepala_sekolah
     Route::post('exam-corrections/settings', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'updateSettings']);
     Route::post('exam-corrections/toggle-type-lock', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'toggleTypeLock']);
     Route::get('exam-corrections/export-all', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'exportAll']);
+    Route::post('exam-corrections/batch-data', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'batchData']);
+    Route::post('exam-corrections/batch-pdf', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'batchPdf']);
     Route::delete('exam-corrections/{id}', [\App\Http\Controllers\Admin\AdminExamCorrectionController::class, 'destroy']);
 
     // Rapor Tengah Semester (ASTS Ganjil & Genap)

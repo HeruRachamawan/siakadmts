@@ -26,6 +26,17 @@
 
       <div class="relative z-10 flex items-center gap-2 flex-wrap">
         <button
+          v-if="canUseBatchPrint"
+          type="button"
+          @click="showBatchPrintModal = true"
+          class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-bold bg-amber-400 text-slate-950 border border-amber-300 hover:bg-amber-300 transition-colors shadow-sm cursor-pointer"
+          title="Cetak seluruh mata pelajaran atau simpan ke 1 file PDF sesuai format kertas Kurikulum"
+        >
+          <Printer class="w-4 h-4 text-slate-950" />
+          <span>Cetak &amp; PDF Massal</span>
+        </button>
+
+        <button
           @click="openSettingsModal"
           class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold bg-white/10 text-white border border-white/20 hover:bg-white/20 transition-colors cursor-pointer"
         >
@@ -1395,6 +1406,15 @@
       :analysis-data="printAnalysisData"
       id-prefix="admin"
     />
+
+    <!-- MODAL CETAK & SIMPAN PDF MASSAL SELURUH MAPEL (KHUSUS KURIKULUM / ADMIN) -->
+    <ExamCorrectionBatchPrintModal
+      v-model:show="showBatchPrintModal"
+      :exams="exams"
+      :classes="classes"
+      :initial-exam-type="activeExamTypeTab"
+      :initial-class-id="filterClass"
+    />
   </div>
 </template>
 
@@ -1406,6 +1426,7 @@ import { api } from '../api';
 import { useAuthStore } from '../stores/auth';
 import { useToast } from '../composables/useToast';
 import ExamCorrectionPrintModals from '../components/ExamCorrectionPrintModals.vue';
+import ExamCorrectionBatchPrintModal from '../components/ExamCorrectionBatchPrintModal.vue';
 import {
   FileCheck2,
   BookOpen,
@@ -1441,6 +1462,10 @@ const router = useRouter();
 const auth = useAuthStore();
 const toast = useToast();
 const isKurikulumAccount = computed(() => auth.role === 'kurikulum' || auth.user?.role === 'kurikulum');
+const canUseBatchPrint = computed(() =>
+  isKurikulumAccount.value || auth.role === 'admin' || auth.user?.role === 'admin'
+);
+const showBatchPrintModal = ref(false);
 
 function openKurikulumCorrection(examId) {
   if (!examId) return;

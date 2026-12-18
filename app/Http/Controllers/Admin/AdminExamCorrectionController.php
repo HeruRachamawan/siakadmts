@@ -10,6 +10,8 @@ use App\Models\ExamSubmission;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
+use App\Services\ExamCorrectionReportService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -411,6 +413,110 @@ class AdminExamCorrectionController extends Controller
                 'active_exam_type' => $settings['active_exam_type'],
             ],
         ]);
+    }
+
+    /**
+     * Batch JSON payload for Curriculum multi-subject browser printing.
+     */
+    public function batchData(Request $request, ExamCorrectionReportService $reportService)
+    {
+        if (!in_array($request->user()?->role, ['kurikulum', 'admin'], true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Fitur cetak massal ini hanya tersedia untuk role Kurikulum atau Admin.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'exam_ids' => 'required|array|min:1',
+            'exam_ids.*' => 'integer|exists:exam_packages,id',
+            'report_types' => 'nullable|array',
+            'report_types.*' => 'string|in:grade_list,adjusted,analysis,recap',
+        ]);
+
+        $reports = $reportService->buildBatchReports($validated['exam_ids']);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'school_profile' => $reportService->getSchoolProfile(),
+                'reports' => $reports,
+            ],
+        ]);
+    }
+
+    /**
+     * Generate and download a combined multi-subject PDF matching Curriculum paper & orientation settings.
+     */
+    public function batchPdf(Request $request, ExamCorrectionReportService $reportService)
+    {
+        if (!in_array($request->user()?->role, ['kurikulum', 'admin'], true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Fitur simpan PDF massal ini hanya tersedia untuk role Kurikulum atau Admin.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'exam_ids' => 'required|array|min:1',
+            'exam_ids.*' => 'integer|exists:exam_packages,id',
+            'report_types' => 'required|array|min:1',
+            'report_types.*' => 'string|in:grade_list,adjusted,analysis,recap',
+            'paper_size' => 'required|string|in:a4,f4',
+            'orientation' => 'required|string|in:portrait,landscape',
+            'scope_label' => 'nullable|string|max:80',
+        ]);
+
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(180);
+
+        $reports = $reportService->buildBatchReports($validated['exam_ids']);
+        if (empty($reports)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tidak ada data paket ujian yang valid untuk diekspor.',
+            ], 422);
+        }
+
+        $paperSize = $validated['paper_size'];
+        $orientation = $validated['orientation'];
+        $isF4 = $paperSize === 'f4';
+        $isPortrait = $orientation === 'portrait';
+
+        $pdfData = [
+            'schoolProfile' => $reportService->getSchoolProfile(),
+            'reports' => $reports,
+            'reportTypes' => array_values(array_unique($validated['report_types'])),
+            'paperSize' => $paperSize,
+            'orientation' => $orientation,
+            'isF4' => $isF4,
+            'isPortrait' => $isPortrait,
+            'printedDate' => now()->locale('id')->translatedFormat('d F Y'),
+        ];
+
+        $paperDef = $isF4 ? [0, 0, 609.45, 935.43] : 'a4';
+
+        $pdf = Pdf::loadView('reports.exam_correction_batch_pdf', $pdfData)
+            ->setPaper($paperDef, $orientation)
+            ->setOption([
+                'isHtml5ParserEnabled' => true,
+                'isRemoteEnabled' => false,
+                'defaultFont' => 'sans-serif',
+            ]);
+
+        $typeTags = [
+            'grade_list' => 'DaftarNilai',
+            'adjusted' => 'NilaiJadi',
+            'analysis' => 'AnalisisGrafik',
+            'recap' => 'NilaiAsli',
+        ];
+        $typesLabel = implode('_', array_map(fn ($t) => $typeTags[$t] ?? $t, $pdfData['reportTypes']));
+        $paperTag = strtoupper($paperSize) . '_' . ($isPortrait ? 'Potret' : 'Lanskap');
+        $scopeRaw = preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string) ($validated['scope_label'] ?? 'SemuaMapel'));
+        $scopeClean = trim($scopeRaw, '_') ?: 'SemuaMapel';
+        $filename = "Koreksi_{$typesLabel}_{$scopeClean}_{$paperTag}.pdf";
+
+        return $pdf->download($filename);
     }
 }
 
