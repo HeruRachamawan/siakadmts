@@ -1,6 +1,6 @@
 <template>
   <div
-    class="relative w-full bg-[#032218] border-b border-emerald-900/60 pt-24 pb-12 sm:pt-32 sm:pb-16 overflow-hidden font-inter text-white"
+    class="relative w-full bg-[#032218] border-b border-emerald-900/60 pt-20 pb-10 sm:pt-28 sm:pb-12 overflow-hidden font-inter text-white"
     @mouseenter="isHovered = true"
     @mouseleave="isHovered = false"
     @touchstart.passive="onHeroTouchStart"
@@ -155,10 +155,10 @@
         <div
           v-else
           :key="'hero-promo-slide-' + currentSlide.id"
-          class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
+          class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
         >
           <!-- LEFT COLUMN: Promo Badge, Headline, Description & CTA -->
-          <div class="lg:col-span-6 text-left space-y-5">
+          <div class="lg:col-span-5 text-left space-y-5">
             <div class="hero-stagger-1 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/50 text-amber-200 text-xs font-bold shadow-xs">
               <Megaphone class="w-3.5 h-3.5 text-amber-300 animate-pulse" />
               <span class="tracking-wider uppercase text-[11px] font-black text-amber-200">
@@ -167,18 +167,18 @@
             </div>
 
             <div class="hero-stagger-2 space-y-3">
-              <h1 class="text-3xl sm:text-4xl lg:text-[2.75rem] font-black text-white tracking-tight leading-[1.18] font-lexend whitespace-pre-line">
+              <h1 class="text-3xl sm:text-4xl lg:text-[2.5rem] font-black text-white tracking-tight leading-[1.18] font-lexend whitespace-pre-line">
                 {{ currentSlide.title }}
               </h1>
               <p
                 v-if="currentSlide.description"
-                class="text-xs sm:text-base text-emerald-100/85 max-w-2xl font-normal leading-relaxed whitespace-pre-line"
+                class="text-xs sm:text-base text-emerald-100/85 max-w-xl font-normal leading-relaxed whitespace-pre-line"
               >
                 {{ currentSlide.description }}
               </p>
             </div>
 
-            <div class="hero-stagger-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2 flex-wrap">
+            <div class="hero-stagger-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2 flex-wrap">
               <component
                 :is="isInternalRoute(currentSlide.cta_url) ? 'RouterLink' : 'a'"
                 v-if="currentSlide.cta_text || currentSlide.cta_url"
@@ -186,7 +186,7 @@
                 :href="!isInternalRoute(currentSlide.cta_url) ? (currentSlide.cta_url || '/ppdb') : undefined"
                 :target="isExternalUrl(currentSlide.cta_url) ? '_blank' : undefined"
                 :rel="isExternalUrl(currentSlide.cta_url) ? 'noopener noreferrer' : undefined"
-                class="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 shadow-md shadow-amber-400/20 transition-all duration-200 active:scale-95 cursor-pointer"
+                class="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 shadow-md shadow-amber-400/20 transition-all duration-200 active:scale-95 cursor-pointer"
               >
                 <UserPlus class="w-4 h-4 text-slate-950" />
                 <span>{{ currentSlide.cta_text || 'Daftar PPDB Online' }}</span>
@@ -197,82 +197,64 @@
                 v-if="currentSlideImageUrl"
                 type="button"
                 @click="openBrochureLightbox(currentSlide)"
-                class="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-900/70 hover:bg-emerald-800/90 text-white border border-emerald-600/60 transition-all duration-200 active:scale-95 cursor-pointer"
+                class="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-900/70 hover:bg-emerald-800/90 text-white border border-emerald-600/60 transition-all duration-200 active:scale-95 cursor-pointer"
               >
                 <ZoomIn class="w-4 h-4 text-emerald-300" />
-                <span>Perbesar Brosur</span>
+                <span>Zoom</span>
               </button>
+
+              <a
+                v-if="currentSlideImageUrl"
+                :href="currentSlideImageUrl"
+                :download="`Brosur_${slugify(currentSlide.title)}.jpg`"
+                class="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-950/70 hover:bg-emerald-900 text-emerald-200 border border-emerald-700/60 transition-all duration-200 active:scale-95 cursor-pointer"
+              >
+                <Download class="w-4 h-4 text-emerald-300" />
+                <span>Unduh</span>
+              </a>
             </div>
           </div>
 
-          <!-- RIGHT COLUMN: Interactive 3D Brochure Poster Showcase -->
-          <div class="lg:col-span-6 hero-stagger-card">
+          <!-- RIGHT COLUMN: Frameless Interactive 3D Brochure Poster (Besar & Jelas Tanpa Bingkai) -->
+          <div class="lg:col-span-7 flex justify-center lg:justify-end items-center hero-stagger-card">
             <div
               v-if="currentSlideImageUrl"
-              class="hero-perspective-wrap"
+              class="hero-perspective-wrap inline-block max-w-full"
               @mousemove="handleCardMouseMove"
               @mouseleave="handleCardMouseLeave"
             >
               <div
+                @click="openBrochureLightbox(currentSlide)"
                 :style="cardTiltStyle"
-                class="bg-gradient-to-b from-emerald-900/55 via-emerald-950/90 to-slate-950/95 rounded-3xl border border-emerald-600/50 p-3 sm:p-4 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.65)] relative group overflow-hidden will-change-transform"
+                class="relative inline-block max-w-full rounded-2xl overflow-hidden cursor-zoom-in shadow-[0_28px_65px_-12px_rgba(0,0,0,0.75)] ring-1 ring-white/15 will-change-transform group"
                 :class="tiltState.hovering ? '' : 'hero-card-float'"
               >
                 <!-- Interactive Glossy Glare Layer -->
                 <div
-                  class="absolute inset-0 pointer-events-none transition-opacity duration-300 rounded-3xl z-20"
+                  class="absolute inset-0 pointer-events-none transition-opacity duration-300 z-20"
                   :style="cardGlareStyle"
                 ></div>
 
-                <div
-                  @click="openBrochureLightbox(currentSlide)"
-                  class="relative rounded-2xl overflow-hidden bg-slate-950 border border-emerald-700/50 cursor-zoom-in flex items-center justify-center min-h-[260px] max-h-[420px] p-2.5 sm:p-3.5"
-                >
-                  <!-- Ambient Blurred Backdrop Layer (Eliminates Empty Dark Sidebars) -->
-                  <img
-                    :src="currentSlideImageUrl"
-                    alt=""
-                    aria-hidden="true"
-                    class="absolute inset-0 w-full h-full object-cover scale-125 blur-2xl opacity-45 brightness-75 saturate-150 pointer-events-none select-none transition-transform duration-700 ease-out group-hover:scale-[1.32]"
-                  />
-                  <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-emerald-950/35 pointer-events-none"></div>
+                <!-- Shimmer Light Sweep on Hover -->
+                <div class="hero-shine-sweep pointer-events-none z-20"></div>
 
-                  <!-- Shimmer Light Sweep on Hover -->
-                  <div class="hero-shine-sweep pointer-events-none z-20"></div>
+                <!-- Full-Clarity Frameless Brochure Poster -->
+                <img
+                  :src="currentSlideImageUrl"
+                  :alt="currentSlide.title"
+                  class="block w-auto max-w-full h-auto max-h-[520px] sm:max-h-[580px] lg:max-h-[600px] object-contain transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                />
 
-                  <!-- Main Sharp Brochure Image -->
-                  <img
-                    :src="currentSlideImageUrl"
-                    :alt="currentSlide.title"
-                    class="relative z-10 w-full max-h-[390px] object-contain rounded-xl drop-shadow-[0_18px_32px_rgba(0,0,0,0.6)] transition-transform duration-500 ease-out group-hover:scale-[1.035]"
-                  />
-
-                  <div class="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-xl bg-slate-950/80 group-hover:bg-amber-400 group-hover:text-slate-950 backdrop-blur-md border border-white/20 group-hover:border-amber-300 text-[11px] font-bold text-white flex items-center gap-1.5 shadow-lg transition-all duration-300">
-                    <ZoomIn class="w-3.5 h-3.5 text-amber-300 group-hover:text-slate-950 transition-colors" />
-                    <span>Klik Brosur untuk Zoom</span>
-                  </div>
-                </div>
-
-                <div class="relative z-20 flex items-center justify-between gap-3 pt-3 px-1 text-[11px] text-emerald-200/85">
-                  <span class="font-semibold truncate flex items-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse flex-shrink-0"></span>
-                    <span class="truncate">{{ currentSlide.badge_text || 'Brosur Resmi PPDB Madrasah' }}</span>
-                  </span>
-                  <a
-                    :href="currentSlideImageUrl"
-                    :download="`Brosur_${slugify(currentSlide.title)}.jpg`"
-                    @click.stop
-                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-800/80 hover:bg-emerald-700 text-white font-bold transition-all active:scale-95 flex-shrink-0 border border-emerald-600/50"
-                  >
-                    <Download class="w-3 h-3" />
-                    <span>Unduh Brosur</span>
-                  </a>
+                <!-- Muncul halus hanya saat hover agar tidak menutupi tulisan di brosur -->
+                <div class="absolute bottom-3 right-3 z-20 opacity-0 group-hover:opacity-100 translate-y-1 group-hover:translate-y-0 px-3 py-1.5 rounded-xl bg-slate-950/85 text-white backdrop-blur-md border border-white/20 text-[11px] font-bold flex items-center gap-1.5 shadow-lg transition-all duration-300 pointer-events-none">
+                  <ZoomIn class="w-3.5 h-3.5 text-amber-300" />
+                  <span>Klik untuk Perbesar Penuh</span>
                 </div>
               </div>
             </div>
 
             <!-- Fallback apabila Admin membuat slide iklan teks tanpa upload foto brosur -->
-            <div v-else class="bg-gradient-to-b from-emerald-900/40 to-emerald-950/80 rounded-3xl border border-emerald-700/60 p-6 shadow-2xl space-y-5">
+            <div v-else class="w-full max-w-lg bg-gradient-to-b from-emerald-900/40 to-emerald-950/80 rounded-3xl border border-emerald-700/60 p-6 shadow-2xl space-y-5">
               <div class="flex items-center gap-3 border-b border-emerald-800/80 pb-4">
                 <div class="w-12 h-12 rounded-2xl bg-white p-2 flex items-center justify-center shadow-md">
                   <img v-if="settings.app_logo" :src="getStorageUrl(settings.app_logo)" class="w-full h-full object-contain" alt="Logo Madrasah" />
