@@ -23,13 +23,20 @@ use Illuminate\Http\Request;
 
 class DashboardController extends BaseController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        return $this->index();
+        return $this->index($request);
     }
 
-    public function index()
+    public function index(Request $request)
     {
+        $selectedYearId = AcademicYear::getSelectedOrActiveId($request);
+        $activeYear = $selectedYearId
+            ? AcademicYear::find($selectedYearId)
+            : AcademicYear::active()->first();
+
+        $classBreakdown = $this->buildClassStudentBreakdown($activeYear?->id);
+
         $data = [
             'users' => User::count(),
             'teachers' => Teacher::count(),
@@ -40,11 +47,12 @@ class DashboardController extends BaseController
             'grades' => Grade::count(),
             'attendances' => Attendance::count(),
             'calendar_events' => CalendarEvent::orderBy('start_date', 'asc')->get(),
-            'active_academic_year' => optional(AcademicYear::active()->first())->only('id', 'year', 'semester'),
+            'active_academic_year' => optional($activeYear)->only('id', 'year', 'semester'),
             'student_gender_stats' => [
                 'L' => Student::where('gender', 'L')->count(),
                 'P' => Student::where('gender', 'P')->count(),
             ],
+            'class_student_stats' => $classBreakdown,
             'recent_students' => Student::with('classRoom')->latest()->take(5)->get(),
             'recent_activities' => collect([])
                 ->merge(Student::latest()->take(5)->get()->map(function($s) {
@@ -195,5 +203,108 @@ class DashboardController extends BaseController
         ];
 
         return $this->success($data);
+    }
+
+    /**
+     * Build per-class active student totals & gender breakdown separated by Rombel Utama vs Rombel Lokal.
+     */
+    private function buildClassStudentBreakdown(?int $academicYearId): array
+    {
+        $classQuery = ClassRoom::with('homeroomTeacher')->orderBy('grade_level')->orderBy('name');
+        if ($academicYearId) {
+            $yearClasses = (clone $classQuery)->where('academic_year_id', $academicYearId)->get();
+            $classes = $yearClasses->isNotEmpty() ? $yearClasses : $classQuery->get();
+        } else {
+            $classes = $classQuery->get();
+        }
+        $classes = $classes->unique('name')->values();
+
+        $activeStudents = Student::select(['id', 'class_id', 'lokal_class_id', 'gender', 'status'])
+            ->where(function ($q) {
+                $q->whereNull('status')
+                  ->orWhereNotIn('status', ['lulus', 'mutasi', 'keluar', 'alumni', 'nonaktif', 'inactive']);
+            })
+            ->get();
+
+        $utamaRows = [];
+        $lokalRows = [];
+
+        foreach ($classes as $cls) {
+            $rawName = trim((string) $cls->name);
+            $lower = strtolower($rawName);
+
+            $isBucket7 = ($rawName === '7' || $lower === 'kelas 7');
+            $isBucket8 = ($rawName === '8' || $lower === 'kelas 8');
+            $isLokal9 = in_array($lower, ['9a', 'kelas 9a', '9-a', 'kelas 9-a', 'ix-a', 'ix a', '9b', 'kelas 9b', '9-b', 'kelas 9-b', 'ix-b', 'ix b'], true);
+
+            $isUtama = !($isBucket7 || $isBucket8);
+            $isLokal = $isBucket7 || $isBucket8 || $isLokal9;
+
+            if ($isUtama) {
+                $matched = $activeStudents->filter(fn ($s) => (int) $s->class_id === (int) $cls->id);
+                $utamaRows[] = $this->formatClassStatRow($cls, $matched, 'utama');
+            }
+
+            if ($isLokal) {
+                if ($cls->isLokalTingkatBucket()) {
+                    $scopeIds = $cls->resolveStudentScopeClassIds();
+                    $matched = $activeStudents->filter(
+                        fn ($s) => in_array((int) $s->class_id, $scopeIds, true)
+                            || in_array((int) $s->lokal_class_id, $scopeIds, true)
+                    );
+                } else {
+                    $matched = $activeStudents->filter(fn ($s) => (int) $s->lokal_class_id === (int) $cls->id);
+                }
+                $lokalRows[] = $this->formatClassStatRow($cls, $matched, 'lokal');
+            }
+        }
+
+        $sortByName = fn ($a, $b) => strnatcasecmp($a['name'], $b['name']);
+        usort($utamaRows, $sortByName);
+        usort($lokalRows, $sortByName);
+
+        return [
+            'utama' => $utamaRows,
+            'lokal' => $lokalRows,
+            'utama_summary' => $this->summarizeClassStatRows($utamaRows),
+            'lokal_summary' => $this->summarizeClassStatRows($lokalRows),
+        ];
+    }
+
+    private function formatClassStatRow(ClassRoom $cls, $students, string $category): array
+    {
+        $male = $students->where('gender', 'L')->count();
+        $female = $students->where('gender', 'P')->count();
+        $total = $students->count();
+
+        return [
+            'id' => $cls->id,
+            'name' => $cls->name,
+            'grade_level' => $cls->grade_level,
+            'category' => $category,
+            'is_bucket' => $category === 'lokal' && $cls->isLokalTingkatBucket(),
+            'homeroom_teacher' => $cls->homeroomTeacher?->full_name ?? $cls->homeroomTeacher?->name ?? null,
+            'total' => $total,
+            'male' => $male,
+            'female' => $female,
+            'male_pct' => $total > 0 ? round(($male / $total) * 100) : 0,
+            'female_pct' => $total > 0 ? round(($female / $total) * 100) : 0,
+        ];
+    }
+
+    private function summarizeClassStatRows(array $rows): array
+    {
+        $total = array_sum(array_column($rows, 'total'));
+        $male = array_sum(array_column($rows, 'male'));
+        $female = array_sum(array_column($rows, 'female'));
+
+        return [
+            'classes_count' => count($rows),
+            'total' => $total,
+            'male' => $male,
+            'female' => $female,
+            'male_pct' => $total > 0 ? round(($male / $total) * 100) : 0,
+            'female_pct' => $total > 0 ? round(($female / $total) * 100) : 0,
+        ];
     }
 }

@@ -19,7 +19,9 @@
                 Portal Utama Administrator
               </span>
               <span class="text-xs text-emerald-300/40 font-medium">&bull;</span>
-              <span class="text-xs font-semibold text-emerald-200/90 font-mono tabular-nums">T.A. 2026/2027</span>
+              <span class="text-xs font-semibold text-emerald-200/90 font-mono tabular-nums">
+                T.A. {{ activeAcademicYear?.year || '2026/2027' }}
+              </span>
             </div>
             <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white uppercase font-sans">
               {{ appSettings?.app_name || 'MTs AL - HASANAH' }}
@@ -61,6 +63,246 @@
         <div :class="[stat.iconBg, 'w-9 h-9 rounded-md flex items-center justify-center flex-shrink-0 border']">
           <component :is="stat.iconComp" class="w-4 h-4" />
         </div>
+      </div>
+    </div>
+
+    <!-- Rincian Siswa per Kelas (Rombel Utama & Rombel Lokal) -->
+    <div class="shadcn-card p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-semibold border border-emerald-200 flex-shrink-0">
+            <School class="w-4 h-4" />
+          </div>
+          <div>
+            <h3 class="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Jumlah Siswa per Kelas &amp; Gender
+            </h3>
+            <p class="text-[11px] text-slate-500 font-normal">
+              Pemisahan jumlah siswa aktif (Laki-laki &amp; Perempuan) antara Rombel Utama dan Rombel Lokal.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Tab Pemisah Rombel Utama vs Rombel Lokal -->
+          <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+            <button
+              type="button"
+              @click="classTab = 'utama'"
+              :class="classTab === 'utama' ? 'bg-white text-emerald-800 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+              class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Rombel Utama</span>
+              <span
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold"
+                :class="classTab === 'utama' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'"
+              >
+                {{ classStats.utama.length }}
+              </span>
+            </button>
+            <button
+              type="button"
+              @click="classTab = 'lokal'"
+              :class="classTab === 'lokal' ? 'bg-white text-teal-800 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-semibold'"
+              class="px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Rombel Lokal</span>
+              <span
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold"
+                :class="classTab === 'lokal' ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-600'"
+              >
+                {{ classStats.lokal.length }}
+              </span>
+            </button>
+          </div>
+
+          <!-- Toggle Kartu / Tabel -->
+          <div class="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+            <button
+              type="button"
+              @click="classViewMode = 'grid'"
+              :class="classViewMode === 'grid' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer"
+              title="Tampilan Kartu"
+            >
+              <LayoutGrid class="w-3.5 h-3.5" />
+              <span class="hidden sm:inline">Kartu</span>
+            </button>
+            <button
+              type="button"
+              @click="classViewMode = 'table'"
+              :class="classViewMode === 'table' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-500 hover:text-slate-800'"
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer"
+              title="Tampilan Tabel"
+            >
+              <List class="w-3.5 h-3.5" />
+              <span class="hidden sm:inline">Tabel</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Strip Ringkasan Total Tab Aktif -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
+          <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+            {{ classTab === 'utama' ? 'Jumlah Rombel Utama' : 'Jumlah Rombel Lokal' }}
+          </p>
+          <p class="text-base sm:text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5">
+            {{ activeClassSummary.classes_count }} Kelas
+          </p>
+        </div>
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5">
+          <p class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Total Siswa Aktif</p>
+          <p class="text-base sm:text-lg font-bold text-emerald-900 font-mono tabular-nums mt-0.5">
+            {{ activeClassSummary.total }} Siswa
+          </p>
+        </div>
+        <div class="rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5">
+          <p class="text-[10px] font-bold text-sky-700 uppercase tracking-wider">Laki-Laki (L)</p>
+          <p class="text-base sm:text-lg font-bold text-sky-900 font-mono tabular-nums mt-0.5">
+            {{ activeClassSummary.male }} <span class="text-xs font-semibold text-sky-700">({{ activeClassSummary.male_pct }}%)</span>
+          </p>
+        </div>
+        <div class="rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-2.5">
+          <p class="text-[10px] font-bold text-rose-700 uppercase tracking-wider">Perempuan (P)</p>
+          <p class="text-base sm:text-lg font-bold text-rose-900 font-mono tabular-nums mt-0.5">
+            {{ activeClassSummary.female }} <span class="text-xs font-semibold text-rose-700">({{ activeClassSummary.female_pct }}%)</span>
+          </p>
+        </div>
+      </div>
+
+      <div v-if="loadingStats" class="py-8 text-center text-xs text-slate-400 font-medium">
+        Memuat rincian jumlah siswa per kelas...
+      </div>
+
+      <div v-else-if="activeClassList.length === 0" class="py-8 text-center text-xs text-slate-400 font-medium">
+        Belum ada data kelas pada kategori {{ classTab === 'utama' ? 'Rombel Utama' : 'Rombel Lokal' }}.
+      </div>
+
+      <!-- Mode Kartu Grid -->
+      <div v-else-if="classViewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+        <div
+          v-for="cls in activeClassList"
+          :key="`${cls.category}-${cls.id}`"
+          class="rounded-xl border border-slate-200 bg-white p-4 hover:border-emerald-300 hover:shadow-xs transition-all space-y-3"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span
+                  class="px-2.5 py-0.5 rounded-md text-xs font-black tracking-wide"
+                  :class="classTab === 'utama' ? 'bg-emerald-100 text-emerald-900' : 'bg-teal-100 text-teal-900'"
+                >
+                  Kelas {{ cls.name }}
+                </span>
+                <span
+                  v-if="cls.is_bucket"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                >
+                  Gabungan Tingkat
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-500 truncate mt-1">
+                Wali: <span class="font-semibold text-slate-700">{{ cls.homeroom_teacher || 'Belum diatur' }}</span>
+              </p>
+            </div>
+
+            <div class="text-right flex-shrink-0">
+              <span class="text-xl font-black text-slate-900 font-mono tabular-nums leading-none">{{ cls.total }}</span>
+              <span class="block text-[10px] font-semibold text-slate-400 uppercase mt-0.5">Siswa</span>
+            </div>
+          </div>
+
+          <!-- Rincian Laki-laki vs Perempuan -->
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-lg bg-sky-50/80 border border-sky-200/80 px-3 py-2 flex items-center justify-between">
+              <span class="text-[11px] font-bold text-sky-800">Laki-laki</span>
+              <span class="text-xs font-black text-sky-950 font-mono tabular-nums">
+                {{ cls.male }} <span class="text-[10px] font-semibold text-sky-700">({{ cls.male_pct }}%)</span>
+              </span>
+            </div>
+            <div class="rounded-lg bg-rose-50/80 border border-rose-200/80 px-3 py-2 flex items-center justify-between">
+              <span class="text-[11px] font-bold text-rose-800">Perempuan</span>
+              <span class="text-xs font-black text-rose-950 font-mono tabular-nums">
+                {{ cls.female }} <span class="text-[10px] font-semibold text-rose-700">({{ cls.female_pct }}%)</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Bar Proporsi Visual L/P -->
+          <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
+            <div
+              class="bg-sky-500 transition-all duration-300"
+              :style="{ width: `${cls.male_pct}%` }"
+              :title="`Laki-laki: ${cls.male} siswa (${cls.male_pct}%)`"
+            ></div>
+            <div
+              class="bg-rose-400 transition-all duration-300"
+              :style="{ width: `${cls.female_pct}%` }"
+              :title="`Perempuan: ${cls.female} siswa (${cls.female_pct}%)`"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Tabel -->
+      <div v-else class="overflow-x-auto rounded-lg border border-slate-200">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-600 bg-slate-50">
+              <th class="py-2.5 px-3 text-[11px] font-bold uppercase tracking-wider text-center w-12">No</th>
+              <th class="py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider">Kelas / Rombel</th>
+              <th class="py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider">Wali Kelas</th>
+              <th class="py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider text-center text-sky-800">Laki-Laki (L)</th>
+              <th class="py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider text-center text-rose-800">Perempuan (P)</th>
+              <th class="py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider text-center">Total Siswa</th>
+              <th class="py-2.5 px-4 text-[11px] font-bold uppercase tracking-wider">Proporsi L / P</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="(cls, idx) in activeClassList" :key="`tbl-${cls.category}-${cls.id}`" class="hover:bg-slate-50/80 transition-colors">
+              <td class="py-2.5 px-3 text-xs font-mono font-bold text-slate-500 text-center">{{ idx + 1 }}</td>
+              <td class="py-2.5 px-4">
+                <span class="text-xs font-bold text-slate-900">Kelas {{ cls.name }}</span>
+                <span v-if="cls.is_bucket" class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  Gabungan Tingkat
+                </span>
+              </td>
+              <td class="py-2.5 px-4 text-xs text-slate-600">{{ cls.homeroom_teacher || '-' }}</td>
+              <td class="py-2.5 px-4 text-center font-mono text-xs font-bold text-sky-800">
+                {{ cls.male }} <span class="text-[10px] font-normal text-sky-600">({{ cls.male_pct }}%)</span>
+              </td>
+              <td class="py-2.5 px-4 text-center font-mono text-xs font-bold text-rose-800">
+                {{ cls.female }} <span class="text-[10px] font-normal text-rose-600">({{ cls.female_pct }}%)</span>
+              </td>
+              <td class="py-2.5 px-4 text-center font-mono text-xs font-black text-slate-900">{{ cls.total }}</td>
+              <td class="py-2.5 px-4 w-40">
+                <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
+                  <div class="bg-sky-500" :style="{ width: `${cls.male_pct}%` }"></div>
+                  <div class="bg-rose-400" :style="{ width: `${cls.female_pct}%` }"></div>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr class="bg-slate-100/90 border-t-2 border-slate-200 font-bold text-slate-900">
+              <td colspan="3" class="py-2.5 px-4 text-xs uppercase tracking-wider">
+                Total {{ classTab === 'utama' ? 'Rombel Utama' : 'Rombel Lokal' }} ({{ activeClassSummary.classes_count }} Kelas)
+              </td>
+              <td class="py-2.5 px-4 text-center font-mono text-xs font-black text-sky-900">
+                {{ activeClassSummary.male }} ({{ activeClassSummary.male_pct }}%)
+              </td>
+              <td class="py-2.5 px-4 text-center font-mono text-xs font-black text-rose-900">
+                {{ activeClassSummary.female }} ({{ activeClassSummary.female_pct }}%)
+              </td>
+              <td class="py-2.5 px-4 text-center font-mono text-sm font-black text-emerald-900">
+                {{ activeClassSummary.total }}
+              </td>
+              <td class="py-2.5 px-4 text-[10px] text-slate-500 font-semibold">Siswa Aktif</td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
     </div>
 
@@ -211,7 +453,9 @@ import {
   User,
   GraduationCap,
   School,
-  Printer
+  Printer,
+  LayoutGrid,
+  List
 } from 'lucide-vue-next';
 
 ChartJS.register(ArcElement, Tooltip, Legend);
@@ -221,8 +465,26 @@ const loadingStats = ref(true);
 const recentStudents = ref([]);
 const recentActivities = ref([]);
 const genderStats = ref({ L: 0, P: 0 });
+const activeAcademicYear = ref(null);
+const classStats = ref({
+  utama: [],
+  lokal: [],
+  utama_summary: { classes_count: 0, total: 0, male: 0, female: 0, male_pct: 0, female_pct: 0 },
+  lokal_summary: { classes_count: 0, total: 0, male: 0, female: 0, male_pct: 0, female_pct: 0 }
+});
+const classTab = ref('utama');
+const classViewMode = ref('grid');
 const appSettings = ref({});
 const calendarEvents = ref([]);
+
+const activeClassList = computed(() =>
+  classTab.value === 'lokal' ? (classStats.value.lokal || []) : (classStats.value.utama || [])
+);
+const activeClassSummary = computed(() =>
+  classTab.value === 'lokal'
+    ? (classStats.value.lokal_summary || { classes_count: 0, total: 0, male: 0, female: 0, male_pct: 0, female_pct: 0 })
+    : (classStats.value.utama_summary || { classes_count: 0, total: 0, male: 0, female: 0, male_pct: 0, female_pct: 0 })
+);
 
 const getImageUrl = (path) => {
   if (!path) return '';
@@ -262,6 +524,10 @@ onMounted(async () => {
     recentActivities.value = dbData.recent_activities || [];
     recentStudents.value = dbData.recent_students || [];
     genderStats.value = dbData.student_gender_stats || { L: 0, P: 0 };
+    activeAcademicYear.value = dbData.active_academic_year || null;
+    if (dbData.class_student_stats) {
+      classStats.value = dbData.class_student_stats;
+    }
     calendarEvents.value = dbData.calendar_events || [];
 
     const newStats = [
